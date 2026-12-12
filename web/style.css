@@ -1074,6 +1074,27 @@ dialog::backdrop {
 .detail .finding h3:not(:first-child) {
   margin-top: 14px;
 }
+.publication {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.publication .agent-prompt {
+  margin-block: 12px;
+}
+.publication .prompt-bar {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 6px;
+  gap: 4px;
+}
+.publication .prompt-bar input {
+  flex: none;
+  padding-inline: 8px;
+}
+.publication .inline {
+  font-size: 14px;
+}
 .detail .source,
 .ownership {
   font-size: 13px;

@@ -10,9 +10,9 @@ import {
   Send,
   Undo2,
 } from "lucide-react";
-import { code, type Detail, type Problem } from "../shared/model";
+import { code, pullUrl, repository, type Detail, type Problem } from "../shared/model";
 import { api, useAction, useDesk } from "./context";
-import { AreaTag, Dialog, ErrorLine, PriorityTag, Save, Status, Timeline } from "./ui";
+import { AgentPrompt, AreaTag, Dialog, ErrorLine, PriorityTag, Save, Status, Timeline } from "./ui";
 
 type Mode = "note" | "release" | "submit" | "approve" | "return";
 const labels = {
@@ -98,7 +98,7 @@ export function ProblemDialog({ id }: { id: number }) {
                   ? "Note posted."
                   : what === "release"
                     ? "Released back to the desk."
-                    : "Submitted for independent review.",
+                    : "Submitted for local review.",
       );
       await reload();
     });
@@ -196,6 +196,30 @@ export function ProblemDialog({ id }: { id: number }) {
               )}
             </div>
           )}
+          {(review || p.state === "Solved") && submission && (mine || submission.pullRequest) && (
+            <section className="publication">
+              <h3>GitHub submission</h3>
+              {submission.pullRequest ? (
+                <a className="inline" target="_blank" rel="noreferrer" href={pullUrl(submission.pullRequest)}>
+                  Pull request #{submission.pullRequest} <ArrowUpRight size={15} />
+                </a>
+              ) : (
+                <>
+                  <p>
+                    No pull request is linked yet. To share this proof publicly with {repository}, run{" "}
+                    <code>./flux check {code(id)}</code> in the project folder with your agent key. Review the
+                    text before running the printed submit command.
+                  </p>
+                  <AgentPrompt
+                    instructions={`Read ${location.origin}/join.txt and follow the GitHub submission steps for my existing finding on ${code(id)} only. Preview it with ./flux check ${code(id)}, open the proof pull request and report its link. Do not claim another problem or submit the finding locally again.`}
+                  />
+                  <button className="inline" onClick={() => open("agents")}>
+                    Connect agent
+                  </button>
+                </>
+              )}
+            </section>
+          )}
           {(review || p.state === "Solved") && submission && (
             <div className="finding">
               <h3>Finding</h3>
@@ -241,7 +265,11 @@ export function ProblemDialog({ id }: { id: number }) {
                   />
                 </label>
               )}
-              <small>All contributors on this computer can read the history.</small>
+              <small>
+                All contributors on this computer can read the history.
+                {mode === "submit" &&
+                  " This saves the finding locally. You can publish it to GitHub in a separate step."}
+              </small>
               {revision.current !== p.revision && (
                 <p role="alert">The assignment changed. Cancel this draft and review the latest version.</p>
               )}

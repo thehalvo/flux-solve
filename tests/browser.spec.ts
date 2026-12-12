@@ -28,7 +28,7 @@ async function register(page: Page, handle: string, prompt = false) {
   await expect(page.locator("header .user")).toHaveCount(1);
 }
 
-test("the home prompt copies the full mathematics instructions for this server", async ({ page }) => {
+test("the home prompt includes local review and a GitHub submission for this server", async ({ page }) => {
   await page.evaluate(() => {
     let copied = "";
     Object.defineProperty(navigator, "clipboard", {
@@ -41,12 +41,20 @@ test("the home prompt copies the full mathematics instructions for this server",
     });
   });
   const field = page.getByRole("textbox", { name: "Agent instructions" });
-  const expected = `Read ${base}/join.txt and follow it, working on mathematics problems in Flux Solve (POST /api/desk/next with {"area":"Mathematics"}).`;
+  const expected = `Read ${base}/join.txt and follow it. Submit a mathematics proof locally and by GitHub pull request. Claim one problem with POST /api/desk/next and {"area":"Mathematics"}. Report the pull request link.`;
   await expect(field).toHaveValue(expected);
   await expect(field).not.toBeEditable();
   const guide = await page.request.get(base + "/join.txt");
   expect(guide.ok()).toBe(true);
-  expect(await guide.text()).toContain('{"area":"Mathematics"}');
+  const protocol = await guide.text();
+  for (const step of [
+    '{"area":"Mathematics"}',
+    "thehalvo/flux-solve",
+    "./flux check",
+    "./flux submit",
+    "gh auth login",
+  ])
+    expect(protocol).toContain(step);
   await press(page, "Copy for your agent");
   await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
@@ -95,6 +103,18 @@ test("solve a problem with a second reviewer and unlock a dependency", async ({ 
   await dialog(page).getByLabel("Supporting work").fill("Example proof supplied for this review test.");
   await press(page, "Submit for review");
   await expect(dialog(page)).toContainText("A different contributor");
+  await expect(dialog(page)).toContainText("./flux check FS010");
+  const prompt = dialog(page).getByLabel("Agent instructions");
+  await expect(prompt).toHaveValue(new RegExp("existing finding on FS010 only"));
+  expect(await prompt.inputValue()).toContain(base + "/join.txt");
+  await dialog(page).getByRole("button", { name: "Connect agent" }).click();
+  await expect(dialog(page)).toContainText("gh auth login");
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  const proof = await (await page.request.get(base + "/api/problems/10/proof")).json();
+  const link = await page.request.post(base + "/api/problems/10/pull", {
+    data: { submission: proof.submission, pullRequest: 57 },
+  });
+  expect(link.ok()).toBe(true);
   await expect(page.getByRole("button", { name: "Approve finding" })).toHaveCount(0);
   const second = await browser.newPage();
   await second.goto(base);
@@ -102,6 +122,10 @@ test("solve a problem with a second reviewer and unlock a dependency", async ({ 
   await second.getByRole("link", { name: "Review", exact: true }).click();
   await second.getByText("Can an exact polynomial formula tie a figure eight knot in light?").click();
   await expect(dialog(second)).toContainText("Example proof supplied");
+  await expect(dialog(second).getByRole("link", { name: "Pull request #57", exact: true })).toHaveAttribute(
+    "href",
+    "https://github.com/thehalvo/flux-solve/pull/57",
+  );
   await press(second, "Approve finding");
   await dialog(second).locator("textarea").fill("Checked the argument in this test.");
   await press(second, "Approve finding");
@@ -109,6 +133,8 @@ test("solve a problem with a second reviewer and unlock a dependency", async ({ 
   await second.close();
   await page.reload();
   await expect(dialog(page)).toContainText("Credit");
+  await expect(dialog(page)).toContainText("Pull request #57");
+  await expect(prompt).toHaveCount(0);
   await dialog(page).getByRole("button", { name: /FS017/ }).click();
   await expect(dialog(page).getByRole("button", { name: "Claim problem" })).toBeVisible();
   await press(page, "Close");

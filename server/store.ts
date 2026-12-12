@@ -15,6 +15,7 @@ import {
 } from "../shared/model.js";
 import { pickValued } from "./assignment.js";
 import { catalogue } from "./catalogue.js";
+import { blobId, proofFor, proofKey, proofPath } from "./proof.js";
 
 export class DeskError extends Error {
   constructor(
@@ -113,7 +114,11 @@ export class Store {
     db.pragma("synchronous = FULL");
     db.transaction(() => {
       const version = db.pragma("user_version", { simple: true });
-      if (version === 2) return;
+      if (version === 3) return;
+      if (version === 2) {
+        this.addPullRequests();
+        return;
+      }
       if (version !== 0 && version !== 1) throw new Error("Unsupported Flux Solve database version");
       db.exec(version === 0 ? accountsSchema : archiveOriginal);
       db.exec(problemSchema);
@@ -133,8 +138,14 @@ export class Store {
         }
         ids.set(item.key, id);
       }
-      db.pragma("user_version = 2");
+      this.addPullRequests();
     }).immediate();
+  }
+
+  private addPullRequests() {
+    this.db.exec(`ALTER TABLE events ADD COLUMN pullRequest INTEGER
+      CHECK (pullRequest IS NULL OR (kind = 'submitted' AND pullRequest > 0))`);
+    this.db.pragma("user_version = 3");
   }
 
   close() {
@@ -267,7 +278,59 @@ export class Store {
     return this.latest(() => this.questions());
   }
   detail(id: number): Detail {
-    return this.latest(() => ({ problem: this.question(id), history: this.events(id) }));
+    return this.latest(() => {
+      const problem = this.question(id);
+      return { problem, history: this.events(id), proofPath: proofPath(proofKey(problem)) };
+    });
+  }
+
+  private submission(actor: Actor, id: number) {
+    const problem = this.question(id);
+    if (problem.state !== "In review" && problem.state !== "Solved")
+      throw new DeskError(409, "Submit a finding for local review first.");
+    if (problem.owner !== actor.handle)
+      throw new DeskError(403, "Only the contributor who submitted this finding can publish it.");
+    const entry = this.db
+      .prepare("SELECT * FROM events WHERE problem=? AND kind='submitted' ORDER BY id DESC LIMIT 1")
+      .get(id) as Entry | undefined;
+    if (!entry || entry.actor !== actor.handle) throw new DeskError(409, "No matching finding is available.");
+    return { problem, entry: { ...entry, agent: Boolean(entry.agent) } };
+  }
+
+  proof(actor: Actor, id: number) {
+    return this.db.transaction(() => {
+      const { problem, entry } = this.submission(actor, id);
+      const proof = proofFor(problem, entry);
+      const previous = this.db
+        .prepare(
+          `SELECT * FROM events
+        WHERE problem=? AND actor=? AND id < ? AND kind='submitted' AND pullRequest IS NOT NULL
+        ORDER BY id DESC LIMIT 1`,
+        )
+        .get(id, actor.handle, entry.id) as Entry | undefined;
+      if (previous?.pullRequest) {
+        proof.previous = {
+          pullRequest: previous.pullRequest,
+          blob: blobId(proofFor(problem, previous).content),
+        };
+      }
+      return proof;
+    })();
+  }
+
+  linkPullRequest(actor: Actor, id: number, submission: number, number: number) {
+    return this.db
+      .transaction(() => {
+        const { entry } = this.submission(actor, id);
+        if (entry.id !== submission)
+          throw new DeskError(409, "The finding changed. Check the latest submission.");
+        if (entry.pullRequest && entry.pullRequest !== number)
+          throw new DeskError(409, "A different pull request is already linked to this finding.");
+        if (!entry.pullRequest)
+          this.db.prepare("UPDATE events SET pullRequest=? WHERE id=?").run(number, entry.id);
+        return { pullRequest: number };
+      })
+      .immediate();
   }
 
   exportData() {

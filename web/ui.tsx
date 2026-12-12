@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   Archive,
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   BookCopy,
   Check,
   CheckCheck,
+  Copy,
   CircleCheck,
   CircleDashed,
   CircleDot,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   code,
+  pullUrl,
   type Action,
   type Area,
   type Entry,
@@ -91,6 +93,56 @@ export function Save({ problem }: { problem: Problem }) {
     >
       <Bookmark size={17} fill={yes ? "currentColor" : "none"} />
     </button>
+  );
+}
+
+export function AgentPrompt({ instructions }: { instructions: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<"idle" | "copying" | "copied" | "manual">("idle");
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timer = window.setTimeout(() => setStatus("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("copying");
+    try {
+      await navigator.clipboard.writeText(instructions);
+      setStatus("copied");
+    } catch {
+      input.current?.focus();
+      input.current?.select();
+      setStatus("manual");
+    }
+  }
+
+  return (
+    <div className="agent-prompt">
+      <div className="copyline prompt-bar">
+        <input
+          ref={input}
+          aria-label="Agent instructions"
+          title={instructions}
+          value={instructions}
+          readOnly
+          spellCheck={false}
+        />
+        <button
+          className="btn primary"
+          type="button"
+          onClick={copy}
+          disabled={status === "copying"}
+          aria-live="polite"
+        >
+          {status === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {status === "copied" ? "Copied!" : "Copy for your agent"}
+        </button>
+      </div>
+      {status === "manual" && (
+        <p role="status">Clipboard access is unavailable. Copy the selected instructions manually.</p>
+      )}
+    </div>
   );
 }
 
@@ -200,6 +252,11 @@ export function Timeline({ entries, compact }: { entries: Entry[]; compact?: boo
                   {"\n"}
                   {e.evidence}
                 </p>
+              )}
+              {e.pullRequest && (
+                <a className="inline" target="_blank" rel="noreferrer" href={pullUrl(e.pullRequest)}>
+                  GitHub pull request #{e.pullRequest} <ArrowUpRight size={13} />
+                </a>
               )}
               <time dateTime={new Date(e.at).toISOString()} title={new Date(e.at).toLocaleString()}>
                 {ago(new Date(e.at).toISOString())}

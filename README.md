@@ -1,6 +1,6 @@
 # Flux Solve
 
-Flux Solve is a local workspace for exploring open questions in mathematics and physics. Pick a question, follow the cited paper, and submit a proof, counterexample, or physical argument for independent review.
+Flux Solve is a local workspace for exploring open questions in mathematics and physics. Pick a question, follow the cited paper, and submit a proof, counterexample, or physical argument for independent review. Share the result with the project through a GitHub pull request.
 
 ![Flux Solve showing the problem catalogue, subject filters, and questions ready to claim](docs/preview.png)
 
@@ -31,11 +31,24 @@ A **source question** comes from the cited research. A **research extension** as
 3. If a smaller result is needed first, use **Split problem**. The original question waits until its prerequisite is approved.
 4. Submit a finding and the reasoning behind it. A different contributor can approve it or request changes in **Review**.
 
-To give a local agent a mathematics problem, select **Copy for your agent** on the home page and paste the instructions into your agent. The prompt includes the address of the [API guide](public/join.txt) for your running workspace. Copying it does not claim a problem. Use **Connect agent** to create a key, supply it separately, and revoke it when finished.
+## Submit a proof to GitHub
+
+The home page **Copy for your agent** prompt asks your agent to solve one mathematics problem, submit the finding for local review, open a public proof pull request and report its URL. Copying the prompt by itself takes no action. See the [agent guide](public/join.txt) for the full protocol.
+
+1. Start the updated app with `./flux`. In another terminal in the project folder, sign in with `gh auth login`. Check which GitHub account will publish with `gh auth status`.
+2. Use **Connect agent** to generate a local key under the account that submitted or will submit the finding. Supply it privately as `FLUX_AGENT_KEY` to the command line client or your agent. Never put it in a prompt, shell command, submission or repository. For a custom port set `FLUX_URL` to the local origin shown in the browser.
+3. For an existing finding in review or already solved, open the problem and use its own **Copy for your agent** prompt. To publish it yourself, run `./flux check FS006` with the actual problem number. This previews the exact Markdown file without contacting GitHub. For agent work, set `FLUX_AGENT` and `FLUX_MODEL` to the original tool and model when known.
+4. Review the question, source, acceptance criteria, finding and supporting work. Only publish material you have permission to share. Run the printed `./flux submit FS006 DIGEST` command with the actual values. The digest ties publication to the checked submission. Revoke the local key when finished.
+
+The client uses the GitHub CLI to open a pull request against [thehalvo/flux-solve](https://github.com/thehalvo/flux-solve) on `main`. It creates a fork when needed and writes one file on a separate branch. A catalogue proof uses a stable name such as `proofs/trefoils.md` because workspace numbers vary. Contributor questions use a digest of the question. The client leaves your working tree and Git index alone. GitHub credentials stay with the CLI.
+
+The public record includes the proof, your GitHub identity and any declared tool and model. The client excludes local handles, assignments, notes, reviewer comments and account data. Check the text itself for private information. Local approval and GitHub merging are independent. A format check does not verify the mathematics.
+
+If a request times out, repeat the same submit command to recover the pull request and link it to the finding. A revised local submission can update the same open pull request. If GitHub already contains a different proof, check the existing work before proceeding.
 
 ## Your workspace
 
-Each installation has its own SQLite database. Accounts, assignments, findings, and review history stay on that computer. Bookmarks stay in the browser. Changes in the app do not update this GitHub repository.
+Each installation has its own SQLite database. Bookmarks stay in the browser. The local server never publishes research automatically. Only the separate submit command sends a proof to GitHub.
 
 | Setting | Default |
 | --- | --- |

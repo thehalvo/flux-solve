@@ -12,8 +12,13 @@ case "${1:-serve}" in
   serve) npm run build && exec node build/server/main.js ;;
   start) exec node build/server/main.js ;;
   test) npm test ;;
-  check) npm run check ;;
+  check|submit)
+    if [ "$1" = check ] && [ "$#" = 1 ]; then
+      exec npm run check
+    fi
+    exec node --import tsx tools/submit.ts "$@"
+    ;;
   build) npm run build ;;
   ui) npm run build && npm run test:ui ;;
-  *) echo "Usage: ./flux [serve|start|build|check|test|ui]" >&2; exit 1 ;;
+  *) echo "Usage: ./flux [serve|start|build|check|test|ui|check ID|submit ID DIGEST]" >&2; exit 1 ;;
 esac

@@ -129,6 +129,19 @@ export async function makeApp(file: string, staticDir?: string) {
     return { total: hits.length, items: hits.slice(query.offset, query.offset + query.limit) };
   });
   app.get("/api/problems/:id", async (req) => store.detail(z.object({ id }).parse(req.params).id));
+  app.get("/api/problems/:id/proof", async (req) =>
+    store.proof(auth.require(req), z.object({ id }).parse(req.params).id),
+  );
+  app.post("/api/problems/:id/pull", async (req) => {
+    const actor = auth.require(req);
+    const { submission, pullRequest } = z
+      .strictObject({
+        submission: z.number().int().positive(),
+        pullRequest: z.number().int().positive(),
+      })
+      .parse(req.body);
+    return store.linkPullRequest(actor, z.object({ id }).parse(req.params).id, submission, pullRequest);
+  });
   app.post("/api/problems", async (req) => {
     const actor = auth.require(req, true);
     const { parent, ...input } = fields.parse(req.body);
@@ -139,7 +152,11 @@ export async function makeApp(file: string, staticDir?: string) {
     const params = z
       .object({ id, action: z.enum(["claim", "renew", "release", "submit", "approve", "return", "note"]) })
       .parse(req.params);
-    return store.change(actor, params.id, params.action, action.parse(req.body));
+    const problem = store.change(actor, params.id, params.action, action.parse(req.body));
+    if (params.action === "submit") {
+      return { ...problem, github: { guide: "/join.txt", check: "./flux check " + code(problem.id) } };
+    }
+    return problem;
   });
   app.post("/api/desk/next", async (req) => {
     const actor = auth.require(req);

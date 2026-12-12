@@ -59,6 +59,7 @@ export type Entry = {
   message: string;
   evidence: string;
   at: number;
+  pullRequest: number | null;
 };
 export type Person = {
   handle: string;
@@ -74,8 +75,10 @@ export type Workspace = {
   activity: Entry[];
   contributors: Person[];
 };
-export type Detail = { problem: Problem; history: Entry[] };
+export type Detail = { problem: Problem; history: Entry[]; proofPath: string };
 export const code = (id: number) => "FS" + String(id).padStart(3, "0");
+export const repository = "thehalvo/flux-solve";
+export const pullUrl = (number: number) => `https://github.com/${repository}/pull/${number}`;
 export const byPriority = (a: Problem, b: Problem) =>
   priorities.indexOf(a.priority) - priorities.indexOf(b.priority);
 export const collection = {

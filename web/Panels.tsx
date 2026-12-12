@@ -10,7 +10,7 @@ import {
   Plus,
   SquareTerminal,
 } from "lucide-react";
-import { areas, code, collection, priorities, topics, type Problem } from "../shared/model";
+import { areas, code, collection, priorities, repository, topics, type Problem } from "../shared/model";
 import { api, useAction, useDesk } from "./context";
 import { Dialog, ErrorLine } from "./ui";
 
@@ -245,6 +245,10 @@ export function Guide() {
           remaining uncertainty. You can split a problem into smaller questions.
         </li>
         <li>
+          Share a submitted proof with the project through a GitHub pull request. The contributor can preview
+          the public file from the problem and follow the instructions in Connect agent.
+        </li>
+        <li>
           A second account checks the submission and records a decision. An approved finding earns credit and
           unlocks related work.
         </li>
@@ -281,8 +285,8 @@ export function Agents() {
   return (
     <Dialog title="Connect agent" close={() => open(null)}>
       <p>
-        Use your own agent on this computer. Flux Solve provides the queue and records contributions under
-        your handle. It never starts a model or sends work to an external service.
+        Use your own agent on this computer. The home prompt asks it to submit a finding here and open a
+        public proof pull request on GitHub under your signed in GitHub account.
       </p>
       <h3>Local agent guide</h3>
       <div className="copyline">
@@ -298,9 +302,20 @@ export function Agents() {
         </a>
       </div>
       <p>
-        Give your agent the guide URL. The catalogue is readable without a key. A key allows the agent to
-        claim, renew, release, post notes and submit solutions. Approval requires a different person in the
-        browser.
+        Give your agent the guide URL and set <code>FLUX_AGENT_KEY</code> privately in its environment. This
+        key lets it claim, renew, release, post notes and submit findings here. A different contributor
+        reviews the finding in the browser.
+      </p>
+      <h3>GitHub proof submissions</h3>
+      <p>
+        Sign in with <code>gh auth login</code> on this computer. The agent runs <code>./flux check ID</code>{" "}
+        in the project folder, reviews the public text and runs the printed submit command. This shares the
+        question, finding and supporting work with{" "}
+        <a className="inline" href={"https://github.com/" + repository} target="_blank" rel="noreferrer">
+          {repository}
+        </a>
+        . Keep credentials and private information out of the proof. Local approval and GitHub merging are
+        separate.
       </p>
       {!me ? (
         <button className="btn primary" onClick={() => open("login")}>
