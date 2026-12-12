@@ -25,12 +25,6 @@
   --on-inverse: light-dark(#fff, #151a2c);
   --table-head: light-dark(#f8f9fc, #1a2030);
   --solved: light-dark(#10734c, #62dbaf);
-  --field-start: light-dark(#8296ff, #8ccaff);
-  --field-blue: light-dark(#344afa, #677dff);
-  --field-indigo: light-dark(#5555f9, #9290ff);
-  --field-end: light-dark(#8161fb, #c59aff);
-  --field-node: light-dark(#504bfd, #b3bbff);
-  --field-ring: light-dark(#fff, #242955);
   --radius: 9px;
   color: var(--ink);
   background: var(--canvas);
@@ -357,15 +351,6 @@ nav a[aria-current]::after,
   );
   border-bottom: 1px solid light-dark(#e5e8f6, #2c3451);
 }
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: radial-gradient(circle, light-dark(#5261dd3a, #98abff42) 0.95px, transparent 1px);
-  background-size: 17px 17px;
-  mask-image: linear-gradient(90deg, transparent 32%, black 75%, #0006);
-}
 .hero-row {
   position: relative;
   display: flex;
@@ -397,39 +382,29 @@ nav a[aria-current]::after,
   padding-inline: 16px;
 }
 .field {
+  --dot-color: color-mix(in srgb, currentColor 70%, transparent);
+  --dot: radial-gradient(circle, var(--dot-color), transparent max(0.9px, 0.105 * var(--spacing)));
   position: absolute;
-  width: 55%;
-  right: -1%;
-  height: 111%;
+  width: 70%;
+  right: -9%;
+  height: 100%;
   display: block;
-  color: light-dark(#3245e6, #b6eeff);
+  color: var(--accent);
+  background-image: var(--dot), var(--dot);
+  background-size: var(--spacing) calc(2 * var(--spacing));
+  background-position:
+    center,
+    calc(50% + var(--spacing) / 2) calc(50% + var(--spacing));
+  mask-image: linear-gradient(90deg, transparent, black 27% 75%, transparent);
   cursor: grab;
   user-select: none;
-  touch-action: pan-y pinch-zoom;
+  touch-action: none;
 }
 .field:active {
   cursor: grabbing;
 }
 .field:focus-visible {
-  outline-offset: -18px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .field .filament {
-    animation-name: field-drift;
-    animation-iteration-count: infinite;
-  }
-  .field:not([data-running]) .filament {
-    animation-play-state: paused;
-  }
-}
-/* Opposite rotations move each curve in a small circle without spinning it. */
-@keyframes field-drift {
-  from {
-    transform: rotate(0turn) translateX(4px) rotate(0turn);
-  }
-  to {
-    transform: rotate(1turn) translateX(4px) rotate(-1turn);
-  }
+  outline-offset: -5px;
 }
 .agent-prompt {
   margin-top: 24px;
@@ -1324,8 +1299,8 @@ dialog::backdrop {
     gap: 21px;
   }
   .field {
-    width: 52%;
-    right: -1.5%;
+    width: 60%;
+    right: -6%;
   }
   .intro p {
     text-wrap: balance;
@@ -1378,8 +1353,8 @@ dialog::backdrop {
     line-height: 1.45;
   }
   .field {
-    width: 55%;
-    right: -3%;
+    width: 56%;
+    right: -4%;
   }
   .tabs {
     min-height: 62px;
@@ -1502,10 +1477,9 @@ dialog::backdrop {
     padding: 0 12px;
   }
   .field {
-    width: 59%;
-    right: -16%;
-    transform: rotate(-14deg);
-    opacity: 0.8;
+    width: 43%;
+    right: -5%;
+    mask-image: linear-gradient(90deg, transparent, black 15%);
   }
   .tab-scroller,
   .quick {
@@ -1680,16 +1654,15 @@ dialog::backdrop {
     min-height: 196px;
     padding: 27px 0;
   }
-  .hero::before {
-    mask-image: linear-gradient(90deg, transparent 14%, #0008 90%);
-  }
   .field {
-    width: 84%;
-    right: -46%;
-    height: 104%;
-    transform: rotate(-44deg);
-    mask-image: linear-gradient(90deg, transparent 4%, black 39%);
-    opacity: 0.84;
+    --dot-color: color-mix(in srgb, currentColor 36%, transparent);
+    width: 35%;
+  }
+  .intro {
+    pointer-events: none;
+  }
+  .intro > * {
+    pointer-events: auto;
   }
   .intro h1 {
     font-size: clamp(30px, 8.5vw, 37px);
@@ -1776,6 +1749,10 @@ dialog::backdrop {
   }
 }
 @media (max-width: 380px) {
+  .field {
+    bottom: 0;
+    height: 110%;
+  }
   .filter {
     font-size: 12px;
     padding-inline: 4px;

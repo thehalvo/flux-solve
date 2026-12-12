@@ -63,104 +63,153 @@ test("the home prompt includes local review and a GitHub submission for this ser
   await expect(field).toHaveCount(0);
 });
 
-test("the field moves in both themes and respects visibility and reduced motion", async ({ page }) => {
+async function fieldPixels(page: Page) {
+  return page.locator("canvas.field").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let ink = 0;
+    let color = "";
+    for (let i = 3; i < data.length; i += 4) {
+      ink += data[i];
+      if (!color && data[i] === 255) color = `rgb(${data[i - 3]}, ${data[i - 2]}, ${data[i - 1]})`;
+    }
+    return { ink, color };
+  });
+}
+
+const ink = async (page: Page) => (await fieldPixels(page)).ink;
+
+async function expectStill(page: Page) {
+  const before = await fieldPixels(page);
+  await page.evaluate(async () => {
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  });
+  expect(await fieldPixels(page)).toEqual(before);
+}
+
+test("the halftone sphere moves in both themes and pauses when hidden or covered", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const field = page.locator("svg.field");
-  const transforms = () =>
-    field.evaluate((svg) =>
-      [svg.querySelector("path")!, svg.querySelector("circle")!.parentElement!].map(
-        (el) => getComputedStyle(el).transform,
-      ),
-    );
-  async function expectDrift() {
-    const initial = await transforms();
-    await expect.poll(async () => (await transforms()).every((value, i) => value !== initial[i])).toBe(true);
+  const field = page.locator("canvas.field");
+  async function expectMotion() {
+    await expect(field).toHaveAttribute("data-running", "");
+    const color = await field.evaluate((el) => getComputedStyle(el).color);
+    await expect.poll(async () => (await fieldPixels(page)).color).toBe(color);
+    const initial = await ink(page);
+    await expect.poll(() => ink(page)).not.toBe(initial);
+    return color;
   }
 
-  await expectDrift();
+  const light = await expectMotion();
   await press(page, "Switch to dark mode");
-  await expectDrift();
-
-  const line = field.locator("path").first();
+  expect(await expectMotion()).not.toBe(light);
   await page.getByRole("button", { name: "Project brief" }).first().click();
-  await expect(line).toHaveCSS("animation-play-state", "paused");
+  await expect(field).not.toHaveAttribute("data-running", "");
+  await expectStill(page);
   await press(page, "Close");
-  await expect(line).toHaveCSS("animation-play-state", "running");
+  await expectMotion();
   await page.locator("footer").scrollIntoViewIfNeeded();
-  await expect(line).toHaveCSS("animation-play-state", "paused");
+  await expect(field).not.toHaveAttribute("data-running", "");
+  await expectStill(page);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(line).toHaveCSS("animation-play-state", "running");
+  await expectMotion();
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(transforms).toEqual(["none", "none"]);
-  expect(await field.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(field).not.toHaveAttribute("data-running", "");
+  await expectStill(page);
+  await press(page, "Switch to light mode");
+  await expect.poll(async () => (await fieldPixels(page)).color).toBe(light);
+  await expectStill(page);
 });
 
-test("the banner returns to its original curves without a ripple after dragging", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const field = page.locator(".hero .field");
-  const line = field.locator("path").first();
-  const rest = await line.getAttribute("d");
-  const markerX = () =>
-    field
-      .locator(".field-node")
-      .nth(1)
-      .evaluate((node: SVGGElement) => node.transform.baseVal[0].matrix.e);
-  const start = await markerX();
-  const box = (await field.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await expect.poll(markerX).toBeGreaterThan(start);
-  await page.mouse.down();
-  await page.mouse.move(x + 25, y + 10);
-  await expect.poll(markerX).toBeGreaterThan(start + 20);
-  await expect(line).not.toHaveAttribute("d", rest!);
-  await page.mouse.up();
-  await expect(field.locator(".ripple")).toHaveCount(0);
-  await expect(field.locator(".field-halo")).toHaveAttribute("opacity", "0");
-  expect(await line.getAttribute("d")).toBe(rest);
-  expect(await markerX()).toBe(start);
-});
+test.describe("manual control of the halftone sphere", () => {
+  test.use({ reducedMotion: "reduce" });
 
-test("the banner accepts keyboard gestures directly", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const banner = page.locator(".hero");
-  await expect(banner.getByRole("button")).toHaveText(["New problem", "Project brief"]);
-  const field = banner.locator(".field");
-  const line = field.locator("path").first();
-  const wave = await line.getAttribute("d");
-  await banner.getByRole("button", { name: "Project brief" }).press("Tab");
-  await expect(field).toBeFocused();
-  const halo = field.locator(".field-halo");
-  const cursorX = () => halo.evaluate((node: SVGGElement) => node.transform.baseVal[0].matrix.e);
-  await expect(halo).not.toHaveAttribute("opacity", "0");
-  const initial = await cursorX();
-  await page.keyboard.down("Space");
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(cursorX).toBeGreaterThan(initial);
-  await expect(halo).toHaveAttribute("opacity", "1");
-  await page.keyboard.up("Space");
-  await expect(halo).not.toHaveAttribute("opacity", "1");
-  await page.keyboard.press("Tab");
-  await expect(halo).toHaveAttribute("opacity", "0");
-  await expect(line).toHaveAttribute("d", wave!);
-  await expect(dialog(page)).toHaveCount(0);
+  test("drag rotates and wheel zooms without scrolling the page", async ({ page }) => {
+    const field = page.locator("canvas.field");
+    await expect.poll(() => ink(page)).toBeGreaterThan(0);
+    await field.hover();
+    const start = await ink(page);
+    const box = (await field.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 25, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => ink(page)).not.toBe(start);
+    const rotated = await ink(page);
+    await expectStill(page);
+    await page.mouse.wheel(0, -450);
+    await expect.poll(() => ink(page)).toBeGreaterThan(rotated);
+    await page.mouse.wheel(0, 900);
+    await expect.poll(() => ink(page)).toBeLessThan(rotated);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test("keyboard rotation, zoom and reset work without automatic motion", async ({ page }) => {
+    const banner = page.locator(".hero");
+    await expect(banner.getByRole("button")).toHaveText(["New problem", "Project brief"]);
+    await banner.getByRole("button", { name: "Project brief" }).press("Tab");
+    await expect(banner.locator(".field")).toBeFocused();
+    await expect.poll(() => ink(page)).toBeGreaterThan(0);
+    const start = await ink(page);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => ink(page)).not.toBe(start);
+    const rotated = await ink(page);
+    await page.keyboard.press("=");
+    await expect.poll(() => ink(page)).toBeGreaterThan(rotated);
+    await page.keyboard.press("Home");
+    await expect.poll(() => ink(page)).toBe(start);
+    await page.keyboard.press("Tab");
+    await expect(banner.locator(".field")).not.toBeFocused();
+    await expect(dialog(page)).toHaveCount(0);
+  });
 });
 
 test.describe("the field on phones", () => {
-  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+  test.use({ hasTouch: true, viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
 
-  test("touching the field stays in the banner", async ({ page }) => {
+  test("moving two pointers apart zooms the sphere", async ({ page }) => {
+    const field = page.locator("canvas.field");
+    await expect.poll(() => ink(page)).toBeGreaterThan(0);
+    const start = await ink(page);
+    const box = (await field.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // Playwright exposes one touch, so hold the first contact with the mouse.
+    await page.mouse.move(x - 16, y);
+    await page.mouse.down();
+    await field.evaluate((el: HTMLCanvasElement) => {
+      el.addEventListener(
+        "pointerdown",
+        (event) => {
+          el.dispatchEvent(
+            new PointerEvent("pointermove", {
+              pointerId: event.pointerId,
+              pointerType: event.pointerType,
+              clientX: event.clientX + 20,
+              clientY: event.clientY,
+            }),
+          );
+        },
+        { once: true },
+      );
+    });
+    await page.touchscreen.tap(x + 16, y);
+    await page.mouse.up();
+    await expect.poll(() => ink(page)).toBeGreaterThan(start * 1.5);
+    await expectStill(page);
+  });
+
+  test("touching the sphere stays in the banner after resizing", async ({ page }) => {
     const banner = page.locator(".hero");
+    const field = banner.locator("canvas.field");
     for (const [width, height] of [
       [320, 740],
+      [390, 844],
       [568, 320],
     ]) {
       await page.setViewportSize({ width, height });
       await expect(banner.getByRole("button")).toHaveText(["New problem", "Project brief"]);
-      await banner.locator(".field-node").nth(1).tap();
-      await expect(banner.locator(".field-halo")).toHaveAttribute("opacity", "0");
+      await expect.poll(() => ink(page)).toBeGreaterThan(0);
+      await field.tap();
       await expect(dialog(page)).toHaveCount(0);
       expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
     }
