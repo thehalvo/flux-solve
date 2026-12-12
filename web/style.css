@@ -404,6 +404,25 @@ nav a[aria-current]::after,
   display: block;
   pointer-events: none;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .field .filament {
+    animation-name: field-drift;
+    animation-iteration-count: infinite;
+  }
+  .field:not([data-running]) .filament,
+  body:has(dialog[open]) .field .filament {
+    animation-play-state: paused;
+  }
+}
+/* Opposite rotations move each curve in a small circle without spinning it. */
+@keyframes field-drift {
+  from {
+    transform: rotate(0turn) translateX(4px) rotate(0turn);
+  }
+  to {
+    transform: rotate(1turn) translateX(4px) rotate(-1turn);
+  }
+}
 .agent-prompt {
   margin-top: 24px;
 }

@@ -63,6 +63,39 @@ test("the home prompt includes local review and a GitHub submission for this ser
   await expect(field).toHaveCount(0);
 });
 
+test("the field moves in both themes and respects visibility and reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const field = page.locator("svg.field");
+  const transforms = () =>
+    field.evaluate((svg) =>
+      [svg.querySelector("path")!, svg.querySelector("circle")!.parentElement!].map(
+        (el) => getComputedStyle(el).transform,
+      ),
+    );
+  async function expectDrift() {
+    const initial = await transforms();
+    await expect.poll(async () => (await transforms()).every((value, i) => value !== initial[i])).toBe(true);
+  }
+
+  await expectDrift();
+  await press(page, "Switch to light mode");
+  await expectDrift();
+
+  const line = field.locator("path").first();
+  await page.getByRole("button", { name: "Project brief" }).first().click();
+  await expect(line).toHaveCSS("animation-play-state", "paused");
+  await press(page, "Close");
+  await expect(line).toHaveCSS("animation-play-state", "running");
+  await page.locator("footer").scrollIntoViewIfNeeded();
+  await expect(line).toHaveCSS("animation-play-state", "paused");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(line).toHaveCSS("animation-play-state", "running");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(transforms).toEqual(["none", "none"]);
+  expect(await field.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
 test("dark mode is the default and theme choices persist and sync across tabs", async ({ page, context }) => {
   const toggle = page.locator("header .theme-toggle");
   const canvas = page.locator("html");
