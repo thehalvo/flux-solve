@@ -1,0 +1,50 @@
+{
+  "name": "flux-solve",
+  "description": "A local workspace for open problems in mathematics and physics",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thehalvo/flux-solve.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thehalvo/flux-solve/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && tsc -p tsconfig.server.json && vite build",
+    "start": "node build/server/main.js",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:ui": "playwright test --config tests/playwright.config.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.0",
+    "@fastify/static": "11.0.0",
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "better-sqlite3": "13.2.0",
+    "fastify": "5.12.9",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/better-sqlite3": "^7",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "6.3.1",
+    "prettier": "3.10.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "8.4.2"
+  }
+}

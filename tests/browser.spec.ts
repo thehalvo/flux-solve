@@ -1,0 +1,163 @@
+import { test, expect, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+import { makeApp } from "../server/api";
+import { root, square } from "./fixtures";
+import { catalogue } from "../server/catalogue";
+
+let server: Awaited<ReturnType<typeof makeApp>>;
+let base: string;
+test.beforeEach(async ({ page }) => {
+  server = await makeApp(":memory:", resolve("dist"));
+  base = await server.listen({ host: "127.0.0.1", port: 0 });
+  await page.goto(base);
+  await expect(page.getByRole("heading", { name: "Open problems" })).toBeVisible();
+});
+test.afterEach(async () => {
+  await server.close();
+});
+function press(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true }).click();
+}
+const dialog = (page: Page) => page.locator("dialog[open]").last();
+async function register(page: Page, handle: string, prompt = false) {
+  if (!prompt) await press(page, "Sign in");
+  await dialog(page).getByRole("button", { name: "Create account" }).click();
+  await dialog(page).getByLabel("Handle").fill(handle);
+  await dialog(page).getByLabel("Password").fill("a test only passphrase");
+  await dialog(page).getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("header .user")).toHaveCount(1);
+}
+
+test("solve a problem with a second reviewer and unlock a dependency", async ({ page, browser }) => {
+  await page
+    .getByRole("link", { name: "Can an exact polynomial formula tie a figure eight knot in light?" })
+    .click();
+  await press(page, "Claim problem");
+  await register(page, "clara", true);
+  await press(page, "Claim problem");
+  await expect(dialog(page)).toContainText("Assigned to");
+  await press(page, "Add note");
+  await dialog(page).getByLabel("Note for other contributors").fill("Check the orbit topology.");
+  await press(page, "Post note");
+  await expect(dialog(page)).toContainText("Check the orbit topology.");
+  await press(page, "Submit finding");
+  await dialog(page).getByLabel("Finding").fill("Test submission for review.");
+  await dialog(page).getByLabel("Supporting work").fill("Example proof supplied for this review test.");
+  await press(page, "Submit for review");
+  await expect(dialog(page)).toContainText("A different contributor");
+  await expect(page.getByRole("button", { name: "Approve finding" })).toHaveCount(0);
+  const second = await browser.newPage();
+  await second.goto(base);
+  await register(second, "billie");
+  await second.getByRole("link", { name: "Review", exact: true }).click();
+  await second.getByText("Can an exact polynomial formula tie a figure eight knot in light?").click();
+  await expect(dialog(second)).toContainText("Example proof supplied");
+  await press(second, "Approve finding");
+  await dialog(second).locator("textarea").fill("Checked the argument in this test.");
+  await press(second, "Approve finding");
+  await expect(dialog(second)).toContainText("Credit is recorded");
+  await second.close();
+  await page.reload();
+  await expect(dialog(page)).toContainText("Credit");
+  await dialog(page).getByRole("button", { name: /FS017/ }).click();
+  await expect(dialog(page).getByRole("button", { name: "Claim problem" })).toBeVisible();
+  await press(page, "Close");
+  await page.getByRole("link", { name: "Contributors" }).click();
+  await expect(page.getByRole("row").filter({ hasText: "clara" }).getByRole("cell").first()).toHaveText("1");
+});
+test("new problem, split, return to map and agent key controls", async ({ page }) => {
+  await press(page, "New problem");
+  await register(page, "owner", true);
+  async function fill(question: typeof square, button: string) {
+    await expect(dialog(page).getByLabel("Area").locator("option")).toHaveText(["Mathematics", "Physics"]);
+    await expect(dialog(page).getByLabel("Topic (optional)").locator("option")).toHaveCount(7);
+    await dialog(page).getByLabel("Question").fill(question.title);
+    await dialog(page).getByLabel("Background").fill(question.prompt);
+    await dialog(page).getByLabel("Acceptance criteria").fill(question.criteria);
+    await dialog(page).getByRole("button", { name: button }).click();
+    await expect(dialog(page)).toContainText(question.title);
+  }
+  await fill(square, "Create problem");
+  await press(page, "Claim problem");
+  await press(page, "Split problem");
+  await fill(root, "Add prerequisite");
+  await dialog(page).getByRole("button", { name: /FS021/ }).click();
+  await expect(dialog(page)).toContainText("Resolve the remaining prerequisites");
+  await press(page, "Close");
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await page.getByRole("button", { name: /FS021 Can a square/ }).click();
+  await expect(page.locator(".map-card")).toContainText(root.title);
+  await press(page, "Connect agent");
+  await press(page, "Generate agent key");
+  await expect(dialog(page).getByText(/^fs_/)).toHaveCount(1);
+  await press(page, "Revoke key");
+  await press(page, "Confirm revocation");
+  await expect(dialog(page).getByText(/^fs_/)).toHaveCount(0);
+});
+test("search, readiness, bookmarks, brief and responsive navigation in Firefox", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".data-row")).toHaveCount(20);
+  await page.getByLabel("Status filter").selectOption("Open");
+  await expect(page.locator(".data-row")).toHaveCount(17);
+  await page.getByLabel("Area", { exact: true }).selectOption({ label: "Mathematics" });
+  await expect(page.locator(".data-row")).toHaveCount(9);
+  await page.getByLabel("Topic", { exact: true }).selectOption("Electrostatics");
+  await expect(page.locator(".data-row")).toHaveCount(3);
+  await page.getByRole("textbox", { name: "Search problems", exact: true }).fill("FS002");
+  await expect(page.locator(".data-row")).toHaveCount(1);
+  await press(page, "Save FS002");
+  await page.reload();
+  await page.getByRole("button", { name: /Saved 1/ }).click();
+  await expect(page.locator(".data-row")).toHaveCount(1);
+  await press(page, "Pick a problem");
+  await expect(dialog(page)).toContainText("five positive charges");
+  await expect(dialog(page)).toContainText("Research extension");
+  await expect(dialog(page).getByRole("link", { name: /arXiv/ })).toHaveAttribute(
+    "href",
+    "https://arxiv.org/pdf/2607.27197#page=1",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Project brief" }).first().click();
+  await expect(dialog(page)).toContainText("December 12, 2026");
+  await press(page, "Close");
+  await page.getByRole("button", { name: /Saved 1/ }).click();
+  await page.getByLabel("Topic", { exact: true }).selectOption("Magnetic turbulence");
+  await page.getByLabel("Area", { exact: true }).selectOption("Mathematics");
+  await page.getByLabel("Sort", { exact: true }).selectOption("Recent activity");
+  for (const width of [320, 375, 381, 430, 560, 620, 661, 768, 841, 960, 984, 1024, 1171, 1366]) {
+    await page.setViewportSize({ width, height: 810 });
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    const clipped = await page
+      .locator(".filter span")
+      .evaluateAll((spans) =>
+        spans.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+      );
+    expect(clipped, "Clipped filters at width " + width).toEqual([]);
+  }
+});
+
+test("all topics and references appear in the catalogue and on the map", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("flux.saved", JSON.stringify([1, 986])));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Saved 1", exact: true })).toBeVisible();
+  const area = page.getByLabel("Area", { exact: true });
+  await expect(area.locator("option")).toHaveText(["All areas", "Mathematics", "Physics"]);
+  await expect(page.getByLabel("Topic", { exact: true }).locator("option")).toHaveCount(7);
+  for (const q of catalogue) {
+    await page.getByRole("link", { name: q.title, exact: true }).click();
+    await expect(dialog(page)).toContainText(q.origin);
+    const link = dialog(page).getByRole("link", { name: /arXiv/ });
+    await expect(link).toHaveAttribute("href", q.sourceUrl);
+    await expect(link).toHaveAttribute("rel", "noreferrer");
+    await expect(dialog(page).getByRole("button", { name: "Claim problem" })).toHaveCount(
+      q.requires?.length ? 0 : 1,
+    );
+    await press(page, "Close");
+  }
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await expect(page.locator(".tile")).toHaveCount(catalogue.length);
+  await page.getByRole("button", { name: /FS019 Could partially/ }).click();
+  await expect(page.locator(".map-card")).toContainText("FS008");
+  await page.locator(".map-card").getByRole("button", { name: /FS008/ }).click();
+  await expect(page.locator(".map-card")).toContainText("FS019");
+});

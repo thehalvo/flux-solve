@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+upstream/
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+Flux Solve*.json
+*.pem
+*.key
+*.log
+.env*
+.cache/
+.DS_Store
+playwright-report/
+test-results/
