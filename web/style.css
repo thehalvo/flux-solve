@@ -2,7 +2,7 @@
   box-sizing: border-box;
 }
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   font-family: "DM Sans Variable", system-ui, sans-serif;
   --canvas: light-dark(#fff, #0e111a);
   --surface: light-dark(#fff, #141925);
@@ -37,8 +37,8 @@
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
-:root[data-theme="light"] {
-  color-scheme: light;
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 body,
 h1,
@@ -402,15 +402,23 @@ nav a[aria-current]::after,
   right: -1%;
   height: 111%;
   display: block;
-  pointer-events: none;
+  color: light-dark(#3245e6, #b6eeff);
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+.field:active {
+  cursor: grabbing;
+}
+.field:focus-visible {
+  outline-offset: -18px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .field .filament {
     animation-name: field-drift;
     animation-iteration-count: infinite;
   }
-  .field:not([data-running]) .filament,
-  body:has(dialog[open]) .field .filament {
+  .field:not([data-running]) .filament {
     animation-play-state: paused;
   }
 }

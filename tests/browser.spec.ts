@@ -78,7 +78,7 @@ test("the field moves in both themes and respects visibility and reduced motion"
   }
 
   await expectDrift();
-  await press(page, "Switch to light mode");
+  await press(page, "Switch to dark mode");
   await expectDrift();
 
   const line = field.locator("path").first();
@@ -96,36 +96,110 @@ test("the field moves in both themes and respects visibility and reduced motion"
   expect(await field.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
-test("dark mode is the default and theme choices persist and sync across tabs", async ({ page, context }) => {
+test("the banner returns to its original curves without a ripple after dragging", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const field = page.locator(".hero .field");
+  const line = field.locator("path").first();
+  const rest = await line.getAttribute("d");
+  const markerX = () =>
+    field
+      .locator(".field-node")
+      .nth(1)
+      .evaluate((node: SVGGElement) => node.transform.baseVal[0].matrix.e);
+  const start = await markerX();
+  const box = (await field.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await expect.poll(markerX).toBeGreaterThan(start);
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y + 10);
+  await expect.poll(markerX).toBeGreaterThan(start + 20);
+  await expect(line).not.toHaveAttribute("d", rest!);
+  await page.mouse.up();
+  await expect(field.locator(".ripple")).toHaveCount(0);
+  await expect(field.locator(".field-halo")).toHaveAttribute("opacity", "0");
+  expect(await line.getAttribute("d")).toBe(rest);
+  expect(await markerX()).toBe(start);
+});
+
+test("the banner accepts keyboard gestures directly", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const banner = page.locator(".hero");
+  await expect(banner.getByRole("button")).toHaveText(["New problem", "Project brief"]);
+  const field = banner.locator(".field");
+  const line = field.locator("path").first();
+  const wave = await line.getAttribute("d");
+  await banner.getByRole("button", { name: "Project brief" }).press("Tab");
+  await expect(field).toBeFocused();
+  const halo = field.locator(".field-halo");
+  const cursorX = () => halo.evaluate((node: SVGGElement) => node.transform.baseVal[0].matrix.e);
+  await expect(halo).not.toHaveAttribute("opacity", "0");
+  const initial = await cursorX();
+  await page.keyboard.down("Space");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(cursorX).toBeGreaterThan(initial);
+  await expect(halo).toHaveAttribute("opacity", "1");
+  await page.keyboard.up("Space");
+  await expect(halo).not.toHaveAttribute("opacity", "1");
+  await page.keyboard.press("Tab");
+  await expect(halo).toHaveAttribute("opacity", "0");
+  await expect(line).toHaveAttribute("d", wave!);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test.describe("the field on phones", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+
+  test("touching the field stays in the banner", async ({ page }) => {
+    const banner = page.locator(".hero");
+    for (const [width, height] of [
+      [320, 740],
+      [568, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(banner.getByRole("button")).toHaveText(["New problem", "Project brief"]);
+      await banner.locator(".field-node").nth(1).tap();
+      await expect(banner.locator(".field-halo")).toHaveAttribute("opacity", "0");
+      await expect(dialog(page)).toHaveCount(0);
+      expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
+});
+
+test("light mode is the default and theme choices persist and sync across tabs", async ({
+  page,
+  context,
+}) => {
   const toggle = page.locator("header .theme-toggle");
   const canvas = page.locator("html");
   const background = () => canvas.evaluate((el) => getComputedStyle(el).backgroundColor);
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.reload();
-  await expect(toggle).toHaveAccessibleName("Switch to light mode");
-  await expect(canvas).toHaveCSS("color-scheme", "dark");
-  const dark = await background();
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", dark);
-
-  await toggle.press("Enter");
-  await expect(toggle).toHaveAccessibleName("Switch to dark mode");
-  const light = await background();
-  expect(light).not.toBe(dark);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload();
   await expect(toggle).toHaveAccessibleName("Switch to dark mode");
-  await expect(canvas).toHaveCSS("background-color", light);
+  await expect(canvas).toHaveCSS("color-scheme", "light");
+  const light = await background();
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", light);
+
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAccessibleName("Switch to light mode");
+  const dark = await background();
+  expect(dark).not.toBe(light);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  await expect(toggle).toHaveAccessibleName("Switch to light mode");
+  await expect(canvas).toHaveCSS("background-color", dark);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", dark);
 
   const other = await context.newPage();
   await other.goto(base);
-  await press(other, "Switch to dark mode");
-  await expect(canvas).toHaveCSS("background-color", dark);
   await press(other, "Switch to light mode");
   await expect(canvas).toHaveCSS("background-color", light);
-  await page.emulateMedia({ colorScheme: "light" });
-  await other.evaluate(() => localStorage.removeItem("flux.theme"));
+  await press(other, "Switch to dark mode");
   await expect(canvas).toHaveCSS("background-color", dark);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await other.evaluate(() => localStorage.removeItem("flux.theme"));
+  await expect(canvas).toHaveCSS("background-color", light);
   await other.close();
 });
 
@@ -136,8 +210,9 @@ test("the mobile theme control stays between agent and account actions and cover
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const controls = page.locator("header .auth button");
   await expect(controls.nth(0)).toHaveAccessibleName("Connect agent");
-  await expect(controls.nth(1)).toHaveAccessibleName("Switch to light mode");
+  await expect(controls.nth(1)).toHaveAccessibleName("Switch to dark mode");
   await expect(controls.nth(2)).toHaveAccessibleName("Sign in");
+  await controls.nth(1).click();
   await register(page, "reader");
   await expect(controls.nth(1)).toHaveAccessibleName("Switch to light mode");
   await expect(controls.nth(2)).toHaveAccessibleName("Your account");

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Archive,
   ArrowUpRight,
@@ -159,7 +159,8 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  useEffect(() => {
+  // Close before React detaches the dialog so the browser restores focus to its trigger.
+  useLayoutEffect(() => {
     const root = ref.current!;
     root.showModal();
     return () => root.close();

@@ -28,11 +28,11 @@ function route() {
 }
 
 function useTheme() {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== "light");
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === "flux.theme" || event.key === null) setDark(event.newValue !== "light");
+      if (event.key === "flux.theme" || event.key === null) setDark(event.newValue === "dark");
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -102,12 +102,11 @@ function Header({ theme }: { theme: ReturnType<typeof useTheme> }) {
     </header>
   );
 }
-function Hero() {
+function Hero({ paused }: { paused: boolean }) {
   const { open } = useDesk();
   return (
     <section className="hero">
       <div className="frame hero-row">
-        <Field />
         <div className="intro">
           <h1>Open problems</h1>
           <p>Explore questions in electromagnetism and mathematical physics.</p>
@@ -122,6 +121,7 @@ function Hero() {
             </button>
           </div>
         </div>
+        <Field paused={paused} />
       </div>
     </section>
   );
@@ -342,7 +342,7 @@ function App() {
       <main>
         {page === "Problems" ? (
           <>
-            <Hero />
+            <Hero paused={panel !== null || id !== undefined} />
             <div className="frame">
               <AgentPrompt
                 instructions={`Read ${window.location.origin}/join.txt and follow it. Submit a mathematics proof locally and by GitHub pull request. Claim one problem with POST /api/desk/next and {"area":"Mathematics"}. Report the pull request link.`}
