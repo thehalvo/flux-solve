@@ -1,6 +1,16 @@
-import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, ChevronDown, Download, FileText, Plus, RefreshCw, SquareTerminal } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  Download,
+  FileText,
+  Moon,
+  Plus,
+  RefreshCw,
+  SquareTerminal,
+  Sun,
+} from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import type { Problem, Workspace } from "../shared/model";
 import { api, Context, destinations, readSaved, useAction, useDesk, type Page, type Panel } from "./context";
@@ -16,13 +26,45 @@ function route() {
   const page = destinations.find((d) => d.toLowerCase() === segment) ?? "Problems";
   return { page, id: /^[1-9]\d*$/.test(param) ? Number(param) : undefined };
 }
-function Header() {
+
+function useTheme() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== "light");
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === "flux.theme" || event.key === null) setDark(event.newValue !== "light");
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')!.content = root.dataset.theme;
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content =
+      getComputedStyle(root).backgroundColor;
+  }, [dark]);
+
+  function toggle() {
+    setDark(!dark);
+    try {
+      localStorage.setItem("flux.theme", dark ? "light" : "dark");
+    } catch {
+      // Keep the choice for this page even if storage is disabled.
+    }
+  }
+  return { dark, toggle };
+}
+
+function Header({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { page, open, data } = useDesk();
+  const themeLabel = theme.dark ? "Switch to light mode" : "Switch to dark mode";
   return (
     <header>
       <div className="frame header-row">
         <a href="#/problems" className="brand">
-          <img src="/mark.svg" width="34" height="34" alt="" />
+          <span className="brand-mark" aria-hidden="true" />
           Flux Solve
         </a>
         <nav aria-label="Workspace">
@@ -36,13 +78,22 @@ function Header() {
           <button className="btn agent" onClick={() => open("agents")} aria-label="Connect agent">
             <SquareTerminal /> <span>Connect agent</span>
           </button>
+          <button
+            type="button"
+            className="btn theme-toggle"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={theme.toggle}
+          >
+            {theme.dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+          </button>
           {data.me ? (
             <button className="user" aria-label="Your account" onClick={() => open("account")}>
               <span className="avatar">{data.me.handle[0].toUpperCase()}</span>
               <ChevronDown size={15} />
             </button>
           ) : (
-            <button className="btn dark" onClick={() => open("login")}>
+            <button className="btn inverse" onClick={() => open("login")}>
               Sign in
             </button>
           )}
@@ -191,6 +242,7 @@ function OtherPages() {
   );
 }
 function App() {
+  const theme = useTheme();
   const [data, setData] = useState<Workspace>();
   const [tick, setTick] = useState(0);
   const [error, setError] = useState("");
@@ -285,7 +337,7 @@ function App() {
   const saved = new Set(data.problems.filter((p) => bookmarks.has(p.id)).map((p) => p.id));
   return (
     <Context.Provider value={{ data, reload, open, go, report, saved, toggle, page, tick }}>
-      <Header />
+      <Header theme={theme} />
       {banner}
       <main>
         {page === "Problems" ? (

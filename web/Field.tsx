@@ -17,10 +17,10 @@ export const Field = memo(function Field() {
     <svg viewBox="0 0 650 264" fill="none" className="field" aria-hidden="true">
       <defs>
         <linearGradient id="flow" x1="0" x2="1" y1=".65" y2=".26">
-          <stop stopColor="#8296ff" />
-          <stop offset=".37" stopColor="#344afa" />
-          <stop offset=".74" stopColor="#5555f9" />
-          <stop offset="1" stopColor="#8161fb" />
+          <stop stopColor="var(--field-start)" />
+          <stop offset=".37" stopColor="var(--field-blue)" />
+          <stop offset=".74" stopColor="var(--field-indigo)" />
+          <stop offset="1" stopColor="var(--field-end)" />
         </linearGradient>
       </defs>
       <g stroke="url(#flow)" strokeWidth=".92">
@@ -39,8 +39,15 @@ export const Field = memo(function Field() {
         const [cx, cy] = point(t, u);
         return (
           <g key={t}>
-            <circle cx={cx} cy={cy} r="9" fill="#6165fe" opacity=".15" />
-            <circle cx={cx} cy={cy} r="4.4" fill="#504bfd" stroke="white" strokeWidth="1.6" />
+            <circle cx={cx} cy={cy} r="9" fill="var(--field-indigo)" opacity=".15" />
+            <circle
+              cx={cx}
+              cy={cy}
+              r="4.4"
+              fill="var(--field-node)"
+              stroke="var(--field-ring)"
+              strokeWidth="1.6"
+            />
           </g>
         );
       })}

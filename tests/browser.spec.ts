@@ -63,6 +63,69 @@ test("the home prompt includes local review and a GitHub submission for this ser
   await expect(field).toHaveCount(0);
 });
 
+test("dark mode is the default and theme choices persist and sync across tabs", async ({ page, context }) => {
+  const toggle = page.locator("header .theme-toggle");
+  const canvas = page.locator("html");
+  const background = () => canvas.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  await expect(toggle).toHaveAccessibleName("Switch to light mode");
+  await expect(canvas).toHaveCSS("color-scheme", "dark");
+  const dark = await background();
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", dark);
+
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAccessibleName("Switch to dark mode");
+  const light = await background();
+  expect(light).not.toBe(dark);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(toggle).toHaveAccessibleName("Switch to dark mode");
+  await expect(canvas).toHaveCSS("background-color", light);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", light);
+
+  const other = await context.newPage();
+  await other.goto(base);
+  await press(other, "Switch to dark mode");
+  await expect(canvas).toHaveCSS("background-color", dark);
+  await press(other, "Switch to light mode");
+  await expect(canvas).toHaveCSS("background-color", light);
+  await page.emulateMedia({ colorScheme: "light" });
+  await other.evaluate(() => localStorage.removeItem("flux.theme"));
+  await expect(canvas).toHaveCSS("background-color", dark);
+  await other.close();
+});
+
+test("the mobile theme control stays between agent and account actions and covers dialogs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  const controls = page.locator("header .auth button");
+  await expect(controls.nth(0)).toHaveAccessibleName("Connect agent");
+  await expect(controls.nth(1)).toHaveAccessibleName("Switch to light mode");
+  await expect(controls.nth(2)).toHaveAccessibleName("Sign in");
+  await register(page, "reader");
+  await expect(controls.nth(1)).toHaveAccessibleName("Switch to light mode");
+  await expect(controls.nth(2)).toHaveAccessibleName("Your account");
+  const tops = await controls.evaluateAll((buttons) =>
+    buttons.map((b) => Math.round(b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2)),
+  );
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  await press(page, "New problem");
+  await expect(dialog(page).getByLabel("Question")).toBeVisible();
+  const surfaces = page.locator(
+    "header, .problem-list, dialog[open], .dialog-head, form :is(input,textarea,select)",
+  );
+  const backgrounds = await surfaces.evaluateAll((elements) =>
+    elements.map((el) => getComputedStyle(el).backgroundColor),
+  );
+  for (const color of backgrounds) {
+    expect(color).toMatch(/^rgb\(/);
+    expect(Math.max(...color.match(/\d+/g)!.map(Number)), color).toBeLessThan(128);
+  }
+});
+
 test("denied clipboard access selects the whole prompt for manual copying on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.evaluate(() => {

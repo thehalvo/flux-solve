@@ -2,7 +2,7 @@
 
 Flux Solve is a local workspace for exploring open questions in mathematics and physics. Pick a question, follow the cited paper, and submit a proof, counterexample, or physical argument for independent review. Share the result with the project through a GitHub pull request.
 
-![Flux Solve showing the problem catalogue, subject filters, and questions ready to claim](docs/preview.png)
+![Flux Solve in dark mode showing the problem catalogue, subject filters, and questions ready to claim](docs/preview.png)
 
 ## Run locally
 
@@ -17,6 +17,8 @@ npm start
 ```
 
 Open [Flux Solve](http://127.0.0.1:4317) in your browser. The server listens on the local computer. Stop it with Ctrl+C.
+
+Flux Solve opens in dark mode by default. Use the sun or moon beside **Connect agent** to switch themes. Your browser remembers your choice.
 
 On macOS or Linux, you can also run `./flux` from the project directory. It installs dependencies when needed, builds the app, and starts the server.
 
