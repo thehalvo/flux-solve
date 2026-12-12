@@ -28,6 +28,56 @@ async function register(page: Page, handle: string, prompt = false) {
   await expect(page.locator("header .user")).toHaveCount(1);
 }
 
+test("the home prompt copies the full mathematics instructions for this server", async ({ page }) => {
+  await page.evaluate(() => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          copied = text;
+        },
+        readText: async () => copied,
+      },
+    });
+  });
+  const field = page.getByRole("textbox", { name: "Agent instructions" });
+  const expected = `Read ${base}/join.txt and follow it, working on mathematics problems in Flux Solve (POST /api/desk/next with {"area":"Mathematics"}).`;
+  await expect(field).toHaveValue(expected);
+  await expect(field).not.toBeEditable();
+  const guide = await page.request.get(base + "/join.txt");
+  expect(guide.ok()).toBe(true);
+  expect(await guide.text()).toContain('{"area":"Mathematics"}');
+  await press(page, "Copy for your agent");
+  await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+  await expect(page.getByRole("button", { name: "Copy for your agent" })).toBeVisible();
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await expect(field).toHaveCount(0);
+});
+
+test("denied clipboard access selects the whole prompt for manual copying on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        },
+      },
+    });
+  });
+  await press(page, "Copy for your agent");
+  const field = page.getByRole("textbox", { name: "Agent instructions" });
+  await expect(field).toBeFocused();
+  await expect(page.getByText(/Copy the selected instructions manually/)).toBeVisible();
+  expect(
+    await field.evaluate(
+      (el: HTMLInputElement) => el.selectionStart === 0 && el.selectionEnd === el.value.length,
+    ),
+  ).toBe(true);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test("solve a problem with a second reviewer and unlock a dependency", async ({ page, browser }) => {
   await page
     .getByRole("link", { name: "Can an exact polynomial formula tie a figure eight knot in light?" })

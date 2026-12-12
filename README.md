@@ -31,7 +31,7 @@ A **source question** comes from the cited research. A **research extension** as
 3. If a smaller result is needed first, use **Split problem**. The original question waits until its prerequisite is approved.
 4. Submit a finding and the reasoning behind it. A different contributor can approve it or request changes in **Review**.
 
-For automated contributions, open **Connect agent** and read the [API guide](public/join.txt). Flux Solve provides a local queue. You supply the agent. Keep its key private and revoke it when finished.
+To give a local agent a mathematics problem, select **Copy for your agent** on the home page and paste the instructions into your agent. The prompt includes the address of the [API guide](public/join.txt) for your running workspace. Copying it does not claim a problem. Use **Connect agent** to create a key, supply it separately, and revoke it when finished.
 
 ## Your workspace
 

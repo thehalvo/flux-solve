@@ -1,6 +1,16 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, ChevronDown, Download, FileText, Plus, RefreshCw, SquareTerminal } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
+  FileText,
+  Plus,
+  RefreshCw,
+  SquareTerminal,
+} from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import type { Problem, Workspace } from "../shared/model";
 import { api, Context, destinations, readSaved, useDesk, type Page, type Panel } from "./context";
@@ -73,6 +83,57 @@ function Hero() {
         </div>
       </div>
     </section>
+  );
+}
+
+function AgentPrompt() {
+  const instructions = `Read ${window.location.origin}/join.txt and follow it, working on mathematics problems in Flux Solve (POST /api/desk/next with {"area":"Mathematics"}).`;
+  const input = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<"idle" | "copying" | "copied" | "manual">("idle");
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timer = window.setTimeout(() => setStatus("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    setStatus("copying");
+    try {
+      await navigator.clipboard.writeText(instructions);
+      setStatus("copied");
+    } catch {
+      input.current?.focus();
+      input.current?.select();
+      setStatus("manual");
+    }
+  }
+
+  return (
+    <div className="frame agent-prompt">
+      <div className="copyline prompt-bar">
+        <input
+          ref={input}
+          aria-label="Agent instructions"
+          title={instructions}
+          value={instructions}
+          readOnly
+          spellCheck={false}
+        />
+        <button
+          className="btn primary"
+          type="button"
+          onClick={copy}
+          disabled={status === "copying"}
+          aria-live="polite"
+        >
+          {status === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {status === "copied" ? "Copied!" : "Copy for your agent"}
+        </button>
+      </div>
+      {status === "manual" && (
+        <p role="status">Clipboard access is unavailable. Copy the selected instructions manually.</p>
+      )}
+    </div>
   );
 }
 
@@ -256,6 +317,7 @@ function App() {
         {page === "Problems" ? (
           <>
             <Hero />
+            <AgentPrompt />
             <Explorer />
           </>
         ) : (
