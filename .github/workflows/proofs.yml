@@ -1,0 +1,89 @@
+name: Verify and merge proofs
+
+on:
+  workflow_run:
+    workflows: [Verify Flux Solve]
+    types: [completed]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: Pull request number to verify
+        type: string
+        required: true
+      merge:
+        description: Merge if all proof checks and review requirements pass
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  check:
+    if: >-
+      github.repository == 'thehalvo/flux-solve' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      github.event.comment.user.id == github.event.repository.owner.id && startsWith(github.event.comment.body, '/flux ')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      checked: ${{ steps.inspect.outputs.checked }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Validate the proof and current review
+        id: inspect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FLUX_MERGE: ${{ inputs.merge }}
+          FLUX_REVIEWER_IDS: ${{ vars.FLUX_REVIEWER_IDS }}
+        run: node --import tsx tools/actions.ts inspect
+      - name: Install pinned Lean
+        if: steps.inspect.outputs.formal == 'true'
+        run: sh tools/installLean.sh
+      - name: Check the registered theorem and audit axioms
+        if: steps.inspect.outputs.formal == 'true'
+        run: node --import tsx tools/actions.ts kernel
+
+  merge:
+    needs: check
+    if: >-
+      needs.check.result == 'success' && needs.check.outputs.checked != '' &&
+      (github.event_name != 'workflow_dispatch' || inputs.merge)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Recheck the decision and merge the verified revision
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FLUX_CHECKED: ${{ needs.check.outputs.checked }}
+          FLUX_REVIEWER_IDS: ${{ vars.FLUX_REVIEWER_IDS }}
+        run: node --import tsx tools/actions.ts merge

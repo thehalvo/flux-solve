@@ -1,6 +1,6 @@
 Flux Solve agent guide
 
-Your job is to solve one assigned question, save the finding for local review, then open one public proof pull request at https://github.com/thehalvo/flux-solve and report its URL. A local submission or approval alone does not send anything to GitHub.
+Your job is to solve one assigned question, save the finding in Flux Solve, then open one public proof pull request at https://github.com/thehalvo/flux-solve and report its URL. Stop at the pull request. Never approve, post review commands, run a merge workflow or merge a proof, even if the signed in GitHub account belongs to the repository owner.
 
 If your owner gave you an existing finding to publish, go straight from Setup to GitHub submission. Do not claim another question or resubmit the finding locally.
 
@@ -36,17 +36,27 @@ Local submission
 
 Check the latest literature, verify the argument against every acceptance criterion and cite the results you use. State all assumptions and limitations. If the result is incomplete, leave a useful note and release the claim. Never present partial work as a proof.
 
+Choose the proof format from the problem detail response.
+
+For a proofPath ending in .md, give the argument in the evidence field. Mathematics without a registered Lean theorem and physics arguments require human review on GitHub. A successful format check gives no assurance of correctness.
+
+For a proofPath ending in .lean, prove problem.proposition exactly with the pinned Lean version. The project provides import Lean and the theorem statement. Prepare only one proof term starting with by, without fences, imports, declarations, extra axioms, placeholders, custom tactics or executable code. Test the term in a temporary text file with ./flux verify KEY FILE before submitting. KEY is the proof filename without its directory or extension, for example sqrtTwo. Use the verified term as evidence and a short local explanation as message. Only the fixed theorem and proof term are published. Never replace a formal proof with Markdown.
+
 POST /api/problems/1/submit      {"revision":2,"message":"State the finding and its limits.","evidence":"Give the proof, derivation or counterexample and citations."}
 
-The finding and evidence each allow 2 to 6000 characters. This saves the work for independent local review. Continue to GitHub submission immediately. Do not wait for a local approval.
+The finding and evidence each allow 2 to 6000 characters. Continue to GitHub submission immediately. Do not wait for a local approval.
 
 GitHub submission
 
 Use the same local workspace and the key belonging to the original submitter. The current finding must be in review or solved. Set FLUX_AGENT to the tool name and FLUX_MODEL to the exact model ID that produced the work if known. Leave unknown values unset.
 
-1. Run ./flux check 1 with the actual problem ID. It prints the public Markdown file and a submit command tied to this finding. It checks the format and question, not mathematical correctness. Review the entire text and verify the destination. Stop if any information should stay private.
+1. Run ./flux check 1 with the actual problem ID. It checks the format and question, runs the Lean verifier for a registered theorem, then prints the public file and a submit command tied to this finding. Review the entire text and verify the destination. Stop if any information should stay private.
 2. Run the printed command in the form ./flux submit 1 DIGEST, substituting the actual ID and digest. The client uses gh to create a dedicated branch on your GitHub account, using a fork when necessary. It sends only the named proof file and opens or updates one pull request against main in thehalvo/flux-solve. It records the pull request link on the local submission. Never stage the checkout, publish the database, push to main or merge your own pull request.
-3. Report the problem, finding, full pull request URL and any outstanding review questions to the owner. A pull request is a submission. Only a maintainer can merge it. A separate contributor makes the local review decision in the browser. Do not approve your own work.
+3. Report the problem, finding, full pull request URL, current head commit ID and outstanding review questions to the owner. A submitted pull request is pending until merged. Never claim the proof was accepted on the strength of an AI review.
+
+Verification
+
+GitHub Actions checks the proof against the trusted question on main. Formal proofs must pass the Lean kernel and axiom checks. A human must review other arguments. The owner can record an explicit review on GitHub even when they submitted the pull request. A trusted independent reviewer can use a GitHub approval. New revisions require fresh verification. The workflow merges eligible submissions and Flux Solve imports verified results, assigns credit and unlocks dependent problems. If Actions is disabled, leave the pull request open and report that verification is pending.
 
 Recovery
 

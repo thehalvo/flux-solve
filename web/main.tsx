@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BookOpen, ChevronDown, Download, FileText, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import type { Problem, Workspace } from "../shared/model";
-import { api, Context, destinations, readSaved, useDesk, type Page, type Panel } from "./context";
+import { api, Context, destinations, readSaved, useAction, useDesk, type Page, type Panel } from "./context";
 import { Explorer, MapView, ProblemList } from "./Explorer";
 import { Field } from "./Field";
 import { Account, Agents, Create, Guide } from "./Panels";
@@ -77,7 +77,14 @@ function Hero() {
 }
 
 function OtherPages() {
-  const { data, page } = useDesk();
+  const { data, page, reload } = useDesk();
+  const sync = useAction();
+  const recentlyChecked = !!data.sync?.checked && Date.now() - data.sync.checked < 60000;
+  useEffect(() => {
+    if (page !== "Review" || !data.sync?.running) return;
+    const timer = setTimeout(reload, 2000);
+    return () => clearTimeout(timer);
+  }, [data, page, reload]);
   const review = data.problems.filter((p) => p.state === "In review").sort((a, b) => a.updated - b.updated);
   const intro: Record<Page, [string, string]> = {
     Map: ["Problem map", "Select a problem to trace its prerequisites and see which work it unlocks."],
@@ -96,6 +103,34 @@ function OtherPages() {
     <div className="frame secondary">
       <h1>{intro[page][0]}</h1>
       <p>{intro[page][1]}</p>
+      {page === "Review" && data.sync && (
+        <div className="line sync">
+          {data.me && (
+            <button
+              className="btn"
+              disabled={sync.busy || data.sync.running || recentlyChecked}
+              title="Check for verified merges once per minute"
+              onClick={() =>
+                sync.run(async () => {
+                  await api("sync", {});
+                  await reload();
+                })
+              }
+            >
+              <RefreshCw /> Sync GitHub
+            </button>
+          )}
+          <small role="status">
+            {sync.error ||
+              data.sync.error ||
+              (sync.busy || data.sync.running
+                ? "Checking GitHub…"
+                : data.sync.checked
+                  ? "GitHub checked " + new Date(data.sync.checked).toLocaleString()
+                  : "Waiting for GitHub")}
+          </small>
+        </div>
+      )}
       {page === "Map" && <MapView />}
       {page === "Review" &&
         (review.length ? (

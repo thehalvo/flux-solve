@@ -20,6 +20,7 @@
     "build": "npm run check && tsc -p tsconfig.server.json && vite build",
     "start": "node build/server/main.js",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:lean": "node --import tsx --test tests/kernel.ts",
     "test:ui": "playwright test --config tests/playwright.config.ts"
   },
   "dependencies": {

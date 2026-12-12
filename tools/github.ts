@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { pullUrl, repository } from "../shared/model.js";
-import { blobId, checkProof, proofPath, proofSchema, type Proof } from "../server/proof.js";
+import { blobId, proofPath, proofSchema, type Proof } from "../server/proof.js";
+import { verifyProof } from "./lean.js";
 
 export type GitHub = (path: string, body?: object) => unknown;
 
@@ -109,11 +110,13 @@ export async function submitProof(
   api: GitHub = github,
 ) {
   const proof = proofSchema.parse(input);
-  checkProof(proof.key, proof.content);
+  const result = verifyProof(proof.key, proof.content);
   const file = proofPath(proof.key);
   const branch = "flux/proof/" + proof.key;
   const body = [
-    `Please review the finding and supporting work in \`${file}\` against the stated acceptance criteria.`,
+    result.formal
+      ? `Lean proof in \`${file}\` for the registered theorem. The project verifier will check the proof again.`
+      : `Please review \`${file}\` against the acceptance criteria. A trusted human must review this argument. The repository owner can confirm their own review with a PR comment containing \`/flux approve FULL_HEAD_SHA\`. Use the full current commit ID.`,
     proof.agent
       ? `Agent: ${label(attribution.agent)}\nModel: ${label(attribution.model)}`
       : "Submitted by a human contributor.",

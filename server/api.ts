@@ -7,6 +7,8 @@ import { z } from "zod";
 import { areas, code, collection, priorities, states, topics, displayState } from "../shared/model.js";
 import { Auth } from "./auth.js";
 import { Store, DeskError } from "./store.js";
+import { registered } from "./statements.js";
+import { startSync } from "./sync.js";
 
 const id = z.coerce.number().int().positive();
 const revision = z.number().int().positive();
@@ -32,11 +34,15 @@ const action = z.strictObject({
 });
 const loginLimit = { config: { rateLimit: { max: 12, timeWindow: 60_000 } } };
 
-export async function makeApp(file: string, staticDir?: string) {
+export async function makeApp(file: string, staticDir?: string, syncEnabled = false) {
   const app = Fastify({ bodyLimit: 64 * 1024, requestTimeout: 15000, connectionTimeout: 15000 });
   const store = new Store(file);
   const auth = new Auth(store);
-  app.addHook("onClose", async () => store.close());
+  const sync = syncEnabled ? startSync(store) : undefined;
+  app.addHook("onClose", async () => {
+    await sync?.close();
+    store.close();
+  });
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof DeskError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof z.ZodError) {
@@ -93,7 +99,20 @@ export async function makeApp(file: string, staticDir?: string) {
 
   app.get("/api/workspace", async (req) => {
     const user = auth.current(req);
-    return store.workspace(user && { handle: user.handle, hasKey: user.hasKey });
+    return { ...store.workspace(user && { handle: user.handle, hasKey: user.hasKey }), sync: sync?.state };
+  });
+  app.post("/api/sync", async (req) => {
+    auth.require(req, true);
+    if (!sync) throw new DeskError(409, "GitHub sync is disabled.");
+    void sync.run();
+    return sync.state;
+  });
+  app.post("/api/statements/:key", async (req) => {
+    const actor = auth.require(req, true);
+    const { key } = z.object({ key: z.string() }).parse(req.params);
+    const formal = registered(key);
+    if (!formal) throw new DeskError(404, "Unknown theorem.");
+    return store.create(actor, formal.question);
   });
   app.post("/api/register", loginLimit, (req, reply) => auth.signIn(req, reply, true));
   app.post("/api/login", loginLimit, (req, reply) => auth.signIn(req, reply, false));

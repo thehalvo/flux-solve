@@ -11,11 +11,14 @@ import {
   type State,
   type Topic,
   type User,
+  type Verification,
   type Workspace,
 } from "../shared/model.js";
 import { pickValued } from "./assignment.js";
 import { catalogue } from "./catalogue.js";
 import { blobId, proofFor, proofKey, proofPath } from "./proof.js";
+import { registered, statements } from "./statements.js";
+import type { AcceptedProof } from "./sync.js";
 
 export class DeskError extends Error {
   constructor(
@@ -31,7 +34,7 @@ export type Change = {
   message?: string;
   evidence?: string;
 };
-type Row = Omit<Problem, "requires" | "blocked">;
+type Row = Omit<Problem, "requires" | "blocked" | "proposition" | "verification">;
 type Decision = "claim" | "renew" | "release" | "submit" | "approve" | "return" | "note";
 export const day = 86_400_000;
 const accountsSchema = `
@@ -114,9 +117,9 @@ export class Store {
     db.pragma("synchronous = FULL");
     db.transaction(() => {
       const version = db.pragma("user_version", { simple: true });
-      if (version === 3) return;
-      if (version === 2) {
-        this.addPullRequests();
+      if (version === 4) return;
+      if (version === 2 || version === 3) {
+        this.addVerification(version === 2);
         return;
       }
       if (version !== 0 && version !== 1) throw new Error("Unsupported Flux Solve database version");
@@ -138,14 +141,24 @@ export class Store {
         }
         ids.set(item.key, id);
       }
-      this.addPullRequests();
+      this.addVerification(true);
     }).immediate();
   }
 
-  private addPullRequests() {
-    this.db.exec(`ALTER TABLE events ADD COLUMN pullRequest INTEGER
+  private addVerification(addLink: boolean) {
+    if (addLink)
+      this.db.exec(`ALTER TABLE events ADD COLUMN pullRequest INTEGER
       CHECK (pullRequest IS NULL OR (kind = 'submitted' AND pullRequest > 0))`);
-    this.db.pragma("user_version = 3");
+    this.db.exec(`CREATE TABLE verified (
+      problem INTEGER PRIMARY KEY REFERENCES problems(id),
+      number INTEGER NOT NULL UNIQUE,
+      author TEXT NOT NULL,
+      method TEXT NOT NULL CHECK(method IN ('lean','review','owner')),
+      reviewer TEXT,
+      commitSha TEXT NOT NULL UNIQUE,
+      mergedAt INTEGER NOT NULL
+    ) STRICT`);
+    this.db.pragma("user_version = 4");
   }
 
   close() {
@@ -237,6 +250,14 @@ export class Store {
       target.requires.push(link.prerequisite);
       if (link.state !== "Solved") target.blocked = true;
     }
+    const verified = this.db
+      .prepare("SELECT * FROM verified" + (id === undefined ? "" : " WHERE problem=?"))
+      .all(...args) as (Verification & { problem: number })[];
+    for (const { problem, ...record } of verified) problems.get(problem)!.verification = record;
+    for (const p of problems.values()) {
+      const formal = registered(proofKey(p));
+      if (formal) p.proposition = formal.proposition;
+    }
     return [...problems.values()];
   }
 
@@ -270,7 +291,16 @@ export class Store {
         ORDER BY solved DESC, reviews DESC, notes DESC, handle`,
         )
         .all() as Person[];
-      return { me, problems: this.questions(), activity: this.events(), contributors };
+      const problems = this.questions();
+      return {
+        me,
+        problems,
+        activity: this.events(),
+        contributors,
+        statements: statements
+          .filter((s) => !problems.some((p) => p.title.toLowerCase() === s.question.title.toLowerCase()))
+          .map((s) => ({ key: s.key, title: s.question.title })),
+      };
     });
   }
 
@@ -331,6 +361,62 @@ export class Store {
         return { pullRequest: number };
       })
       .immediate();
+  }
+
+  acceptMerge(accepted: AcceptedProof) {
+    return this.latest(() => {
+      const { key, verification, content, message, evidence } = accepted;
+      const p = this.questions().find((q) => proofKey(q) === key);
+      if (!p || p.verification || p.blocked || p.state === "In progress") return false;
+      const last = this.db
+        .prepare("SELECT * FROM events WHERE problem=? AND kind='submitted' ORDER BY id DESC LIMIT 1")
+        .get(p.id) as Entry | undefined;
+      const matching =
+        last &&
+        last.actor === p.owner &&
+        (!last.pullRequest || last.pullRequest === verification.number) &&
+        proofFor(p, last).content === content;
+      if (p.owner && !matching) return false;
+      if (p.state === "Open" && last?.pullRequest === verification.number) return false;
+      let owner = p.owner;
+      if (owner && last) {
+        this.db.prepare("UPDATE events SET pullRequest=? WHERE id=?").run(verification.number, last.id);
+      } else {
+        // The reserved prefix cannot be registered or used to sign in locally.
+        owner = "@" + verification.author;
+        this.db
+          .prepare("INSERT INTO people(handle,password) VALUES (?, '') ON CONFLICT(handle) DO NOTHING")
+          .run(owner);
+        this.db
+          .prepare(
+            `INSERT INTO events(problem,actor,kind,message,evidence,at,pullRequest)
+          VALUES (?,?,'submitted',?,?,?,?)`,
+          )
+          .run(p.id, owner, message, evidence, verification.mergedAt, verification.number);
+      }
+      this.db
+        .prepare(
+          `INSERT INTO verified(problem,number,author,method,reviewer,commitSha,mergedAt)
+        VALUES (?,?,?,?,?,?,?)`,
+        )
+        .run(
+          p.id,
+          verification.number,
+          verification.author,
+          verification.method,
+          verification.reviewer,
+          verification.commitSha,
+          verification.mergedAt,
+        );
+      this.transition(p.id, "Solved", owner, null);
+      this.log(
+        p.id,
+        null,
+        "merged",
+        "GitHub pull request #" + verification.number + " merged. Credit to @" + verification.author + ".",
+      );
+      return true;
+    });
   }
 
   exportData() {
@@ -440,6 +526,17 @@ export class Store {
             throw new DeskError(403, "A different contributor must review this submission in the browser.");
           }
           if (p.state !== "In review") throw new DeskError(409, "There is no pending submission.");
+          if (
+            action === "approve" &&
+            (p.proposition ||
+              this.db
+                .prepare(
+                  "SELECT pullRequest FROM events WHERE problem=? AND kind='submitted' ORDER BY id DESC LIMIT 1",
+                )
+                .pluck()
+                .get(id))
+          )
+            throw new DeskError(409, "This proof requires verification and merging on GitHub.");
           if (!input.message) throw new DeskError(400, "Explain the review decision.");
           this.transition(
             id,

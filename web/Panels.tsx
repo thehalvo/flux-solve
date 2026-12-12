@@ -119,7 +119,7 @@ export function Account({ register, done }: { register: boolean; done: () => voi
 }
 
 export function Create({ parent }: { parent?: Problem }) {
-  const { open, go, reload } = useDesk();
+  const { open, go, reload, data } = useDesk();
   const action = useAction();
   return (
     <Dialog title={parent ? "Add a prerequisite" : "New problem"} close={() => open(null)}>
@@ -130,6 +130,28 @@ export function Create({ parent }: { parent?: Problem }) {
             " and releases your assignment until the prerequisite is approved."
           : "Pose an open question in mathematics or physics. Define the assumptions and what a solution must show."}
       </p>
+      {!parent && data.statements?.length > 0 && (
+        <details className="publication">
+          <summary>Use a registered Lean theorem</summary>
+          {data.statements.map((s) => (
+            <button
+              key={s.key}
+              className="requirement"
+              disabled={action.busy}
+              onClick={() =>
+                action.run(async () => {
+                  const p = await api<Problem>("statements/" + s.key, {});
+                  await reload();
+                  open(null);
+                  go(p.id, "Problems");
+                })
+              }
+            >
+              {s.title} <Plus size={16} />
+            </button>
+          ))}
+        </details>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -249,8 +271,9 @@ export function Guide() {
           the public file from the problem and follow the instructions in Connect agent.
         </li>
         <li>
-          A second account checks the submission and records a decision. An approved finding earns credit and
-          unlocks related work.
+          GitHub verifies registered theorems with Lean. Other public proofs need a human review on GitHub. A
+          verified merge records credit and unlocks related work. A second local contributor can review
+          informal findings that have no linked pull request.
         </li>
       </ol>
       <h3>About this workspace</h3>
@@ -303,8 +326,8 @@ export function Agents() {
       </div>
       <p>
         Give your agent the guide URL and set <code>FLUX_AGENT_KEY</code> privately in its environment. This
-        key lets it claim, renew, release, post notes and submit findings here. A different contributor
-        reviews the finding in the browser.
+        key lets it claim, renew, release, post notes and submit findings here. Keep approval decisions with
+        the human reviewer.
       </p>
       <h3>GitHub proof submissions</h3>
       <p>
@@ -314,8 +337,8 @@ export function Agents() {
         <a className="inline" href={"https://github.com/" + repository} target="_blank" rel="noreferrer">
           {repository}
         </a>
-        . Keep credentials and private information out of the proof. Local approval and GitHub merging are
-        separate.
+        . Keep credentials and private information out of the proof. The agent should stop when it has
+        reported the link. Use Review to check the status of a verified merge.
       </p>
       {!me ? (
         <button className="btn primary" onClick={() => open("login")}>

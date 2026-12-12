@@ -38,6 +38,16 @@ export type Problem = Question & {
   requires: number[];
   blocked: boolean;
   notes: number;
+  proposition?: string;
+  verification?: Verification;
+};
+export type Verification = {
+  number: number;
+  author: string;
+  method: "lean" | "review" | "owner";
+  reviewer: string | null;
+  commitSha: string;
+  mergedAt: number;
 };
 export type Action =
   | "created"
@@ -47,6 +57,7 @@ export type Action =
   | "expired"
   | "submitted"
   | "approved"
+  | "merged"
   | "returned"
   | "note"
   | "split";
@@ -74,6 +85,8 @@ export type Workspace = {
   problems: Problem[];
   activity: Entry[];
   contributors: Person[];
+  statements: { key: string; title: string }[];
+  sync?: { checked: number | null; error: string; running: boolean };
 };
 export type Detail = { problem: Problem; history: Entry[]; proofPath: string };
 export const code = (id: number) => "FS" + String(id).padStart(3, "0");

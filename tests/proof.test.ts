@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { makeApp } from "../server/api.js";
 import { Store } from "../server/store.js";
-import { blobId, checkProof, proofPath, type Proof } from "../server/proof.js";
+import { blobId, checkProof, fileKey, proofPath, type Proof } from "../server/proof.js";
 import { repository } from "../shared/model.js";
 import { submitProof, type GitHub } from "../tools/github.js";
 import { square } from "./fixtures.js";
@@ -26,8 +26,8 @@ function submit(store: Store, id: number) {
 test("published proof files match the question and contain a finding and supporting work", () => {
   if (!existsSync("proofs")) return;
   for (const file of readdirSync("proofs", { withFileTypes: true })) {
-    assert.ok(file.isFile() && /^[a-zA-Z][a-zA-Z0-9]{0,63}\.md$/.test(file.name), file.name);
-    checkProof(file.name.slice(0, -3), readFileSync(join("proofs", file.name), "utf8"));
+    assert.ok(file.isFile(), file.name);
+    checkProof(fileKey("proofs/" + file.name), readFileSync(join("proofs", file.name), "utf8"));
   }
 });
 
@@ -37,7 +37,7 @@ test("an existing submission survives the version 2 upgrade, local approval and 
   let store = new Store(file);
   try {
     const proof = submit(store, 6);
-    store.db.exec("ALTER TABLE events DROP COLUMN pullRequest; PRAGMA user_version=2");
+    store.db.exec("DROP TABLE verified; ALTER TABLE events DROP COLUMN pullRequest; PRAGMA user_version=2");
     store.close();
     store = new Store(file);
     assert.deepEqual(store.proof(author, 6), proof);
@@ -124,6 +124,7 @@ test("only the submitter can link a pull request to the current finding, without
   assert.equal((await send(owner, "pull", receipt)).statusCode, 200);
   assert.equal((await send(agent, "pull", { ...receipt, pullRequest: 43 })).statusCode, 409);
   assert.equal((await app.inject(url)).json().problem.state, "In review");
+  assert.equal((await send(other, "approve", { revision: 3, message: "Local approval" })).statusCode, 409);
   assert.equal((await send(other, "return", { revision: 3, message: "Check this claim" })).statusCode, 200);
   assert.equal((await read(agent)).statusCode, 409);
   await send(agent, "claim", { revision: 4 });

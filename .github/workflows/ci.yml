@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions:
   contents: read
@@ -26,6 +29,12 @@ jobs:
         run: npm run build
       - name: Test the API and database
         run: npm test
+      - name: Install pinned Lean
+        if: github.event_name == 'push'
+        run: sh tools/installLean.sh
+      - name: Test the kernel verifier
+        if: github.event_name == 'push'
+        run: npm run test:lean
       - name: Install Firefox
         run: npx playwright install --with-deps firefox
       - name: Test the interface in Firefox

@@ -110,11 +110,6 @@ test("solve a problem with a second reviewer and unlock a dependency", async ({ 
   await dialog(page).getByRole("button", { name: "Connect agent" }).click();
   await expect(dialog(page)).toContainText("gh auth login");
   await dialog(page).getByRole("button", { name: "Close" }).click();
-  const proof = await (await page.request.get(base + "/api/problems/10/proof")).json();
-  const link = await page.request.post(base + "/api/problems/10/pull", {
-    data: { submission: proof.submission, pullRequest: 57 },
-  });
-  expect(link.ok()).toBe(true);
   await expect(page.getByRole("button", { name: "Approve finding" })).toHaveCount(0);
   const second = await browser.newPage();
   await second.goto(base);
@@ -122,10 +117,6 @@ test("solve a problem with a second reviewer and unlock a dependency", async ({ 
   await second.getByRole("link", { name: "Review", exact: true }).click();
   await second.getByText("Can an exact polynomial formula tie a figure eight knot in light?").click();
   await expect(dialog(second)).toContainText("Example proof supplied");
-  await expect(dialog(second).getByRole("link", { name: "Pull request #57", exact: true })).toHaveAttribute(
-    "href",
-    "https://github.com/thehalvo/flux-solve/pull/57",
-  );
   await press(second, "Approve finding");
   await dialog(second).locator("textarea").fill("Checked the argument in this test.");
   await press(second, "Approve finding");
@@ -133,13 +124,56 @@ test("solve a problem with a second reviewer and unlock a dependency", async ({ 
   await second.close();
   await page.reload();
   await expect(dialog(page)).toContainText("Credit");
-  await expect(dialog(page)).toContainText("Pull request #57");
-  await expect(prompt).toHaveCount(0);
   await dialog(page).getByRole("button", { name: /FS017/ }).click();
   await expect(dialog(page).getByRole("button", { name: "Claim problem" })).toBeVisible();
   await press(page, "Close");
   await page.getByRole("link", { name: "Contributors" }).click();
   await expect(page.getByRole("row").filter({ hasText: "clara" }).getByRole("cell").first()).toHaveText("1");
+});
+test("a linked submission requires GitHub review even for a different local contributor", async ({
+  page,
+  browser,
+}) => {
+  await register(page, "writer");
+  const url = base + "/api/problems/10";
+  const claim = await (await page.request.post(url + "/claim", { data: { revision: 1 } })).json();
+  const submission = await page.request.post(url + "/submit", {
+    data: {
+      revision: claim.revision,
+      message: "Test finding",
+      evidence: "Argument for review.",
+    },
+  });
+  expect(submission.ok()).toBe(true);
+  const proof = await (await page.request.get(url + "/proof")).json();
+  const link = await page.request.post(url + "/pull", {
+    data: { submission: proof.submission, pullRequest: 57 },
+  });
+  expect(link.ok()).toBe(true);
+  const second = await browser.newPage();
+  await second.goto(base + "/#/review/10");
+  await press(second, "Close");
+  await register(second, "reader");
+  await second.getByText("Can an exact polynomial formula tie a figure eight knot in light?").click();
+  await expect(dialog(second).getByRole("link", { name: "Pull request #57", exact: true })).toHaveAttribute(
+    "href",
+    "https://github.com/thehalvo/flux-solve/pull/57",
+  );
+  await expect(dialog(second)).toContainText("/flux approve FULL_HEAD_SHA");
+  await expect(dialog(second).getByRole("button", { name: "Approve finding" })).toHaveCount(0);
+  await expect(dialog(second).getByLabel("Agent instructions")).toHaveCount(0);
+  await second.close();
+});
+test("a contributor can opt into a registered theorem", async ({ page }) => {
+  await press(page, "New problem");
+  await register(page, "theorist", true);
+  await dialog(page).getByText("Use a registered Lean theorem").click();
+  await press(page, "Is the square root of two irrational?");
+  await expect(dialog(page)).toContainText("Nat.Coprime");
+  await expect(dialog(page)).toContainText("proofs/sqrtTwo.lean");
+  await press(page, "Claim problem");
+  await press(page, "Submit finding");
+  await expect(dialog(page).getByLabel("Lean proof")).toBeVisible();
 });
 test("new problem, split, return to map and agent key controls", async ({ page }) => {
   await press(page, "New problem");

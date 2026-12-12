@@ -770,6 +770,10 @@ footer a {
   margin: 13px 0 34px;
   max-width: 760px;
 }
+.sync {
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
 .people {
   overflow: auto;
 }
@@ -1094,6 +1098,13 @@ dialog::backdrop {
 }
 .publication .inline {
   font-size: 14px;
+}
+.publication summary {
+  font-weight: 550;
+  cursor: pointer;
+}
+.publication p {
+  margin-top: 8px;
 }
 .detail .source,
 .ownership {

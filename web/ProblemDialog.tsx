@@ -98,7 +98,7 @@ export function ProblemDialog({ id }: { id: number }) {
                   ? "Note posted."
                   : what === "release"
                     ? "Released back to the desk."
-                    : "Submitted for local review.",
+                    : "Finding saved. Follow the GitHub submission steps to publish it.",
       );
       await reload();
     });
@@ -117,6 +117,7 @@ export function ProblemDialog({ id }: { id: number }) {
     </button>
   );
   const submission = detail?.history.find((e) => e.kind === "submitted");
+  const requiresGitHub = Boolean(p?.proposition || submission?.pullRequest);
   return (
     <Dialog title={"Problem " + code(id)} wide close={() => go()}>
       {loadingError && (
@@ -151,6 +152,16 @@ export function ProblemDialog({ id }: { id: number }) {
             </h3>
             <p className="preserve">{p.criteria}</p>
           </div>
+          {p.proposition && (
+            <section className="publication">
+              <h3>Registered Lean theorem</h3>
+              <code>{p.proposition}</code>
+              <p>
+                Submit a single proof beginning with <code>by</code>. Flux supplies the theorem in{" "}
+                <code>{detail?.proofPath}</code>.
+              </p>
+            </section>
+          )}
           {p.source && (
             <p className="source">
               <FileText size={15} />
@@ -200,9 +211,48 @@ export function ProblemDialog({ id }: { id: number }) {
             <section className="publication">
               <h3>GitHub submission</h3>
               {submission.pullRequest ? (
-                <a className="inline" target="_blank" rel="noreferrer" href={pullUrl(submission.pullRequest)}>
-                  Pull request #{submission.pullRequest} <ArrowUpRight size={15} />
-                </a>
+                <>
+                  <a
+                    className="inline"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={pullUrl(submission.pullRequest)}
+                  >
+                    Pull request #{submission.pullRequest} <ArrowUpRight size={15} />
+                  </a>
+                  {p.verification ? (
+                    <p>
+                      Submitted by @{p.verification.author}.{" "}
+                      {p.verification.method === "lean"
+                        ? "Verified by the Lean kernel."
+                        : (p.verification.method === "owner" ? "Owner review" : "Independent review") +
+                          " by @" +
+                          p.verification.reviewer +
+                          "."}{" "}
+                      <a
+                        className="inline"
+                        href={"https://github.com/" + repository + "/commit/" + p.verification.commitSha}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View merge <ArrowUpRight size={15} />
+                      </a>
+                    </p>
+                  ) : (
+                    <p>
+                      {p.proposition ? (
+                        "GitHub must verify this proof against the registered theorem."
+                      ) : (
+                        <>
+                          Review this argument on GitHub. The owner can comment{" "}
+                          <code>/flux approve FULL_HEAD_SHA</code> using the full current commit ID. A trusted
+                          independent reviewer can also approve on GitHub.
+                        </>
+                      )}{" "}
+                      Flux records the result after the workflow merges the proof.
+                    </p>
+                  )}
+                </>
               ) : (
                 <>
                   <p>
@@ -229,8 +279,11 @@ export function ProblemDialog({ id }: { id: number }) {
             </div>
           )}
           {p.blocked && <p>Resolve the remaining prerequisites before claiming this problem.</p>}
-          {review && mine && (
-            <p>A different contributor must review your solution before the problem can close.</p>
+          {review && mine && !requiresGitHub && (
+            <p>
+              A different contributor can review an unpublished finding here. Linked proofs require GitHub
+              review.
+            </p>
           )}
           {mode ? (
             <form
@@ -253,12 +306,16 @@ export function ProblemDialog({ id }: { id: number }) {
               </label>
               {mode === "submit" && (
                 <label>
-                  Supporting work
+                  {p.proposition ? "Lean proof" : "Supporting work"}
                   <textarea
                     minLength={2}
                     maxLength={6000}
                     rows={4}
-                    placeholder="Show the proof, derivation or counterexample. Cite any results you rely on."
+                    placeholder={
+                      p.proposition
+                        ? "Start with by and include only the proof term."
+                        : "Show the proof, derivation or counterexample. Cite any results you rely on."
+                    }
                     value={evidence}
                     onChange={(e) => setEvidence(e.target.value)}
                     required
@@ -267,6 +324,9 @@ export function ProblemDialog({ id }: { id: number }) {
               )}
               <small>
                 All contributors on this computer can read the history.
+                {mode === "return" &&
+                  submission?.pullRequest &&
+                  " This only reopens the local problem. Request changes on GitHub to block a merge."}
                 {mode === "submit" &&
                   " This saves the finding locally. You can publish it to GitHub in a separate step."}
               </small>
@@ -321,10 +381,12 @@ export function ProblemDialog({ id }: { id: number }) {
               )}
               {review && !mine && (
                 <>
-                  <button className="btn primary" onClick={() => start("approve")}>
-                    <CheckCheck />
-                    Approve finding
-                  </button>
+                  {!requiresGitHub && (
+                    <button className="btn primary" onClick={() => start("approve")}>
+                      <CheckCheck />
+                      Approve finding
+                    </button>
+                  )}
                   <button className="btn" onClick={() => start("return")}>
                     Request changes
                   </button>

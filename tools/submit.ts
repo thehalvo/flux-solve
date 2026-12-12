@@ -1,11 +1,25 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { code, pullUrl, repository } from "../shared/model.js";
-import { checkProof, proofPath, proofSchema } from "../server/proof.js";
+import { proofPath, proofSchema } from "../server/proof.js";
+import { verifyProof } from "./lean.js";
+import { leanHeader, registered } from "../server/statements.js";
 import { submitProof } from "./github.js";
 
 async function run() {
   const [command, value, digest, ...rest] = process.argv.slice(2);
+  if (command === "verify") {
+    const statement = registered(value);
+    if (!statement || !digest || rest.length)
+      throw new Error(
+        "Run ./flux verify KEY FILE with a registered theorem key and a file containing the proof term.",
+      );
+    const term = readFileSync(digest, "utf8").trim();
+    verifyProof(value, leanHeader(statement) + term + "\n");
+    console.log("Lean kernel verified the registered theorem. Use the proof term as evidence.");
+    return;
+  }
   const id = Number(/^(?:FS)?(\d+)$/i.exec(value)?.[1]);
   if (
     !Number.isSafeInteger(id) ||
@@ -42,13 +56,18 @@ async function run() {
     return response.json();
   }
   const proof = proofSchema.parse(await local("/proof"));
-  checkProof(proof.key, proof.content);
   if (proof.content.includes(key)) throw new Error("The proof contains your local key.");
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([proof.submission, proof.key, proof.content]))
     .digest("hex")
     .slice(0, 16);
   if (command === "check") {
+    const result = verifyProof(proof.key, proof.content);
+    console.log(
+      result.formal
+        ? "Lean kernel verified the registered theorem."
+        : "Format checked. Human review required.",
+    );
     console.log(`Public file for ${repository} at ${proofPath(proof.key)}\n`);
     console.log(proof.content);
     if (proof.pullRequest) console.log("Linked pull request", pullUrl(proof.pullRequest));
